@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>عملاء ومتابعات</title>
+<style>
+*{box-sizing:border-box;font-family:"Segoe UI",Tahoma,Arial,sans-serif}
+body{margin:0;background:#f3f5fa;color:#1c2333}
+header{background:#123a6b;color:#fff;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+header b{font-size:18px}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+nav button{background:#1d4e8f;color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px}
+nav button.on{background:#fff;color:#123a6b;font-weight:700}
+nav button .badge{background:#e03131;color:#fff;border-radius:10px;padding:0 6px;margin-inline-start:4px;font-size:12px}
+main{padding:14px;max-width:1000px;margin:0 auto}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.card h3{margin:0 0 10px;font-size:16px}
+input,select,textarea{font:inherit;padding:8px;border:1px solid #c9d2e3;border-radius:8px;background:#fff;margin:3px 0;max-width:100%}
+textarea{width:100%;min-height:60px}
+button.a{background:#1d6f42;color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px}
+button.a.r{background:#b02a2a}
+button.a.g{background:#123a6b}
+button.a.s{padding:5px 9px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 6px;border-bottom:1px solid #e6eaf2;text-align:right;vertical-align:middle}
+th{background:#eef2f9;font-size:13px;color:#3a4a66}
+tr.late td{background:#fdecec}
+tr.duetoday td{background:#fff8e1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.kpi{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.kpi span{display:block;font-size:13px;color:#5b6b86;margin-bottom:6px}
+.kpi b{font-size:19px;white-space:nowrap}
+.st{display:inline-block;padding:2px 8px;border-radius:8px;font-size:12px;background:#e8eef9;color:#123a6b}
+.st.won{background:#e3f5e9;color:#1d6f42}
+.st.lost{background:#fbe4e4;color:#a32020}
+.mut{color:#6b7a94;font-size:13px}
+a.wa{color:#1d6f42;text-decoration:none;font-weight:700}
+#print{display:none}
+@media print{
+  body{background:#fff}
+  body *{visibility:hidden}
+  #print,#print *{visibility:visible}
+  #print{display:block;position:absolute;top:0;right:0;left:0;padding:16px;background:#fff}
+  header,nav{display:none}
+}
+</style>
+</head>
+<body>
+<header><b id="brand">عملاء ومتابعات</b><nav id="nav"></nav></header>
+<main id="app"></main>
+<div id="print"></div>
+<script>
+// منطق CRM — دوال نقية (بتتختبر لوحدها)
+const STAGES = ['جديد','تم التواصل','عرض سعر','تفاوض','عميل','خسران'];
+const WON = 'عميل', LOST = 'خسران';
+
+function stageOf(c){ return STAGES.includes(c.stage) ? c.stage : 'جديد'; }
+
+function stageStats(contacts){
+  const out = STAGES.map(s => ({stage:s, count:0, value:0}));
+  const by = {};
+  out.forEach(o => by[o.stage] = o);
+  contacts.forEach(c => { const o = by[stageOf(c)]; o.count++; o.value += (+c.value || 0); });
+  return out;
+}
+
+function pipelineValue(contacts){
+  return contacts.filter(c => stageOf(c) !== WON && stageOf(c) !== LOST)
+                 .reduce((s,c) => s + (+c.value || 0), 0);
+}
+
+function conversion(contacts){
+  const won  = contacts.filter(c => stageOf(c) === WON).length;
+  const lost = contacts.filter(c => stageOf(c) === LOST).length;
+  const closed = won + lost;
+  return {won, lost, closed, rate: closed ? Math.round(won * 100 / closed) : 0};
+}
+
+function daysBetween(a, b){ // b - a بالأيام
+  return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+}
+
+function dueFollowups(contacts, today, soonDays = 7){
+  const overdue = [], dueToday = [], soon = [];
+  contacts.forEach(c => {
+    if(!c.nextDate) return;
+    if(stageOf(c) === WON || stageOf(c) === LOST) return;
+    const d = daysBetween(today, c.nextDate);
+    if(d < 0) overdue.push(c);
+    else if(d === 0) dueToday.push(c);
+    else if(d <= soonDays) soon.push(c);
+  });
+  const byDate = (a,b) => String(a.nextDate).localeCompare(String(b.nextDate));
+  return {overdue: overdue.sort(byDate), today: dueToday.sort(byDate), soon: soon.sort(byDate)};
+}
+
+function activityCounts(acts, from, to){
+  const out = {};
+  acts.forEach(a => {
+    if((!from || a.date >= from) && (!to || a.date <= to)) out[a.type] = (out[a.type] || 0) + 1;
+  });
+  return out;
+}
+
+function waPhone(p){ // رقم واتساب دولي، مصر افتراضيًا
+  let x = String(p || '').replace(/[^\d+]/g, '');
+  if(x.startsWith('+')) x = x.slice(1);
+  if(x.startsWith('00')) x = x.slice(2);
+  if(x.startsWith('0')) x = '20' + x.slice(1);
+  else if(x.length === 10 && !x.startsWith('20')) x = '20' + x;
+  return x;
+}
+
+function searchContacts(list, q){
+  q = String(q || '').trim().toLowerCase();
+  if(!q) return list;
+  return list.filter(c => [c.name, c.phone, c.notes, c.source]
+    .some(v => String(v || '').toLowerCase().includes(q)));
+}
+
+function fmtDate(d){ // تاريخ محلي yyyy-mm-dd بدون انزياح التوقيت
+  const p = n => String(n).padStart(2,'0');
+  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate());
+}
+
+function addDays(date, n){
+  const d = new Date(date + 'T00:00:00');
+  d.setDate(d.getDate() + n);
+  return fmtDate(d);
+}
+
+
+
+
+const KEY='crm_app_v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>fmtDate(new Date());
+const m=n=>(+n||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+S.set.cur;
+let S=JSON.parse(localStorage.getItem(KEY)||'null')||{set:{brand:'إدارة العملاء',cur:'ج.م'},contacts:[],acts:[],id:1};
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const nid=()=>S.id++;
+let tab='dash', q='', sf='', editId=null, logFor=null;
+const tabs={dash:'لوحة',contacts:'العملاء',follow:'المتابعات',report:'تقارير',settings:'الإعدادات'};
+
+const dueCount=()=>{const d=dueFollowups(S.contacts,today());return d.overdue.length+d.today.length};
+const actsOf=cid=>S.acts.filter(a=>a.cid==cid).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+
+function nav(){
+  $('#brand').textContent=S.set.brand;
+  $('#nav').innerHTML=Object.entries(tabs).map(([k,v])=>{
+    const n=k==='follow'&&dueCount()?`<span class="badge">${dueCount()}</span>`:'';
+    return `<button class="${k==tab?'on':''}" onclick="tab='${k}';editId=null;logFor=null;render()">${v}${n}</button>`;
+  }).join('');
+}
+function render(){nav();$('#app').innerHTML=V[tab]()}
+
+const V={
+dash(){
+  const st=stageStats(S.contacts), cv=conversion(S.contacts), d=dueFollowups(S.contacts,today());
+  const open=S.contacts.filter(c=>stageOf(c)!=='عميل'&&stageOf(c)!=='خسران').length;
+  const rows=[...d.overdue.map(c=>['late',c]),...d.today.map(c=>['duetoday',c])];
+  return `<div class="grid">
+    <div class="kpi"><span>كل العملاء</span><b>${S.contacts.length}</b></div>
+    <div class="kpi"><span>فرص مفتوحة</span><b>${open}</b></div>
+    <div class="kpi"><span>قيمة الفرص</span><b>${m(pipelineValue(S.contacts))}</b></div>
+    <div class="kpi"><span>متابعات متأخرة</span><b>${d.overdue.length}</b></div>
+    <div class="kpi"><span>متابعات النهاردة</span><b>${d.today.length}</b></div>
+    <div class="kpi"><span>نسبة الإغلاق</span><b>${cv.rate}%</b></div>
+  </div>
+  <div class="card"><h3>المطلوب النهاردة</h3>
+  ${rows.length?`<table><tr><th>العميل</th><th>الموعد</th><th>المطلوب</th><th></th></tr>${rows.map(([cls,c])=>`<tr class="${cls}"><td>${esc(c.name)}</td><td>${c.nextDate}</td><td>${esc(c.nextNote||'—')}</td><td><button class="a s" onclick="markDone(${c.id})">تم</button> <button class="a s g" onclick="openContact(${c.id})">فتح</button></td></tr>`).join('')}</table>`
+  :'<p class="mut">مفيش متابعات متأخرة أو مستحقة النهاردة.</p>'}</div>
+  <div class="card"><h3>آخر النشاط</h3>
+  ${S.acts.length?`<table><tr><th>التاريخ</th><th>العميل</th><th>النوع</th><th>التفاصيل</th></tr>${S.acts.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,8).map(a=>{const c=S.contacts.find(x=>x.id==a.cid);return `<tr><td>${a.date}</td><td>${esc(c?c.name:'—')}</td><td>${esc(a.type)}</td><td>${esc(a.text||'')}</td></tr>`}).join('')}</table>`:'<p class="mut">لسه مفيش نشاط مسجّل.</p>'}</div>`;
+},
+contacts(){
+  const list=searchContacts(S.contacts,q).filter(c=>!sf||stageOf(c)===sf);
+  const e=editId?S.contacts.find(c=>c.id==editId):null;
+  return `<div class="card"><h3>${e?'تعديل عميل':'إضافة عميل'}</h3>
+   <input id="cn" placeholder="الاسم" value="${e?esc(e.name):''}">
+   <input id="cp" placeholder="التليفون" value="${e?esc(e.phone):''}">
+   <input id="cs" placeholder="جابنا منين؟" value="${e?esc(e.source||''):''}">
+   <select id="cg">${STAGES.map(s=>`<option ${e&&stageOf(e)===s?'selected':''}>${s}</option>`).join('')}</select>
+   <input id="cv" type="number" step="any" placeholder="قيمة متوقعة" value="${e&&e.value!=null?e.value:''}" style="width:130px">
+   <input id="cd" type="date" value="${e?esc(e.nextDate||''):''}">
+   <input id="cnn" placeholder="المطلوب في المتابعة" value="${e?esc(e.nextNote||''):''}">
+   <textarea id="cnote" placeholder="ملاحظات">${e?esc(e.notes||''):''}</textarea>
+   <button class="a" onclick="saveContact()">${e?'حفظ التعديل':'إضافة'}</button>
+   ${e?'<button class="a r" onclick="editId=null;render()">إلغاء</button>':''}
+  </div>
+  <div class="card"><h3>العملاء (${list.length})</h3>
+   <input id="q" placeholder="بحث بالاسم أو التليفون" value="${esc(q)}" oninput="q=this.value;render()">
+   <select id="sf" onchange="sf=this.value;render()"><option value="">كل المراحل</option>${STAGES.map(s=>`<option ${sf===s?'selected':''}>${s}</option>`).join('')}</select>
+   <div style="overflow-x:auto"><table><tr><th>الاسم</th><th>التليفون</th><th>المرحلة</th><th>القيمة</th><th>متابعة</th><th></th></tr>
+   ${list.map(c=>{const st=stageOf(c),cls=st===WON?'won':st===LOST?'lost':'';
+     return `<tr><td>${esc(c.name)}${c.notes?`<div class="mut">${esc(c.notes.slice(0,40))}</div>`:''}</td>
+     <td dir="ltr" style="text-align:right">${esc(c.phone||'')}</td><td><span class="st ${cls}">${st}</span></td><td>${c.value?m(c.value):'—'}</td>
+     <td>${c.nextDate?esc(c.nextDate):'—'}</td>
+     <td style="white-space:nowrap"><button class="a s g" onclick="openContact(${c.id})">سجل</button>
+     <button class="a s" onclick="editId=${c.id};tab='contacts';render()">تعديل</button>
+     ${c.phone?`<a class="wa" href="https://wa.me/${waPhone(c.phone)}" target="_blank" rel="noopener">واتساب</a>`:''}
+     <button class="a s r" onclick="delContact(${c.id})">حذف</button></td></tr>`}).join('')}
+   </table></div>
+   ${list.length?'':'<p class="mut">مفيش نتايج.</p>'}
+  </div>
+  ${logFor?V.logForm():''}`;
+},
+logForm(){
+  const c=S.contacts.find(x=>x.id==logFor);
+  if(!c) return '';
+  return `<div class="card"><h3>تسجيل نشاط — ${esc(c.name)}</h3>
+   <select id="lt">${['اتصال','واتساب','اجتماع','عرض سعر','متابعة','ملاحظة'].map(t=>`<option>${t}</option>`).join('')}</select>
+   <input id="ld" type="date" value="${today()}">
+   <input id="ltx" placeholder="اتكلمنا في إيه؟" style="width:60%">
+   <button class="a" onclick="addAct()">حفظ</button>
+   <button class="a r" onclick="logFor=null;render()">إغلاق</button>
+   <h3 style="margin-top:14px">سجل ${esc(c.name)}</h3>
+   ${actsOf(c.id).length?`<table><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th></th></tr>${actsOf(c.id).map(a=>`<tr><td>${a.date}</td><td>${esc(a.type)}</td><td>${esc(a.text||'')}</td><td><button class="a s r" onclick="delAct(${a.id})">حذف</button></td></tr>`).join('')}</table>`:'<p class="mut">مفيش نشاط.</p>'}
+   <p><button class="a g" onclick="printContact(${c.id})">طباعة كارت العميل</button></p>
+  </div>`;
+},
+follow(){
+  const d=dueFollowups(S.contacts,today());
+  const box=(title,arr,cls)=>`<div class="card"><h3>${title} (${arr.length})</h3>${arr.length?`<table><tr><th>العميل</th><th>التليفون</th><th>الموعد</th><th>المطلوب</th><th></th></tr>${arr.map(c=>`<tr class="${cls}"><td>${esc(c.name)}</td><td dir="ltr" style="text-align:right">${esc(c.phone||'')}</td><td>${c.nextDate}</td><td>${esc(c.nextNote||'—')}</td><td style="white-space:nowrap"><button class="a s" onclick="markDone(${c.id})">تم</button>${c.phone?` <a class="wa" href="https://wa.me/${waPhone(c.phone)}" target="_blank" rel="noopener">واتساب</a>`:''}</td></tr>`).join('')}</table>`:'<p class="mut">فاضي.</p>'}</div>`;
+  return box('متأخرة',d.overdue,'late')+box('النهاردة',d.today,'duetoday')+box('خلال 7 أيام',d.soon,'');
+},
+report(){
+  const st=stageStats(S.contacts), cv=conversion(S.contacts);
+  const from=$('#rf')?$('#rf').value:today().slice(0,8)+'01', to=$('#rt')?$('#rt').value:today();
+  const ac=activityCounts(S.acts,from,to);
+  const src={};S.contacts.forEach(c=>{const s=c.source||'غير محدد';src[s]=(src[s]||0)+1});
+  return `<div class="card"><h3>المراحل</h3><table><tr><th>المرحلة</th><th>عدد</th><th>قيمة</th></tr>${st.map(s=>`<tr><td>${s.stage}</td><td>${s.count}</td><td>${m(s.value)}</td></tr>`).join('')}</table>
+   <p class="mut">نسبة الإغلاق ${cv.rate}% — كسبنا ${cv.won} وخسرنا ${cv.lost} من ${cv.closed} صفقة مقفولة.</p></div>
+  <div class="card"><h3>النشاط في فترة</h3>من <input id="rf" type="date" value="${from}"> إلى <input id="rt" type="date" value="${to}"><button class="a" onclick="render()">عرض</button>
+   <table><tr><th>النوع</th><th>عدد</th></tr>${Object.entries(ac).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')||'<tr><td colspan="2" class="mut">مفيش</td></tr>'}</table></div>
+  <div class="card"><h3>مصادر العملاء</h3><table><tr><th>المصدر</th><th>عدد</th></tr>${Object.entries(src).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')||'<tr><td colspan="2" class="mut">مفيش</td></tr>'}</table></div>`;
+},
+settings(){
+  return `<div class="card"><h3>الإعدادات</h3>
+   <p>اسم النشاط <input id="b1" value="${esc(S.set.brand)}"></p>
+   <p>العملة <input id="b2" value="${esc(S.set.cur)}" style="width:90px"></p>
+   <button class="a" onclick="saveSet()">حفظ</button></div>
+  <div class="card"><h3>نسخ احتياطي</h3>
+   <button class="a" onclick="backup()">تحميل نسخة (JSON)</button>
+   <input type="file" id="rf2" accept=".json" onchange="restore(this)">
+   <p><button class="a g" onclick="csv('contacts')">تصدير العملاء CSV</button> <button class="a g" onclick="csv('acts')">تصدير النشاط CSV</button></p></div>`;
+}};
+
+// ===== عمليات =====
+function saveContact(){
+  const name=$('#cn').value.trim(); if(!name) return alert('اكتب الاسم');
+  const obj={name,phone:$('#cp').value.trim(),source:$('#cs').value.trim(),stage:$('#cg').value,
+    value:+$('#cv').value||0,nextDate:$('#cd').value,nextNote:$('#cnn').value.trim(),notes:$('#cnote').value.trim()};
+  if(editId){Object.assign(S.contacts.find(c=>c.id==editId),obj);editId=null;}
+  else S.contacts.push(Object.assign({id:nid(),created:today()},obj));
+  save();render();
+}
+function delContact(id){ if(!confirm('حذف العميل وسجله؟')) return;
+  S.contacts=S.contacts.filter(c=>c.id!=id); S.acts=S.acts.filter(a=>a.cid!=id); save(); render(); }
+function openContact(id){ logFor=id; tab='contacts'; render(); }
+function addAct(){
+  const cid=logFor; if(!cid) return;
+  const text=$('#ltx').value.trim();
+  S.acts.push({id:nid(),cid,type:$('#lt').value,date:$('#ld').value||today(),text});
+  const c=S.contacts.find(x=>x.id==cid); if(c) c.lastTouch=$('#ld').value||today();
+  save(); render();
+}
+function delAct(id){ S.acts=S.acts.filter(a=>a.id!=id); save(); render(); }
+function markDone(id){
+  const c=S.contacts.find(x=>x.id==id); if(!c) return;
+  S.acts.push({id:nid(),cid:id,type:'متابعة',date:today(),text:'اتعملت متابعة'+(c.nextNote?' — '+c.nextNote:'')});
+  const nd=prompt('الموعد الجاي للمتابعة؟ (سيب فاضي لو مفيش)', addDays(today(),7));
+  if(nd===null){ save(); render(); return; }
+  c.nextDate=nd; if(!nd) c.nextNote='';
+  save(); render();
+}
+function saveSet(){ S.set.brand=$('#b1').value||'إدارة العملاء'; S.set.cur=$('#b2').value||'ج.م'; save(); render(); }
+function dl(name,txt,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+txt],{type})); a.download=name; a.click(); }
+function backup(){ dl('crm-backup-'+today()+'.json',JSON.stringify(S),'application/json'); }
+function restore(el){ const f=el.files[0]; if(!f) return; f.text().then(t=>{ S=JSON.parse(t.replace(/^\ufeff/,'')); save(); render(); }); }
+function csv(k){
+  const rows=k==='contacts'
+    ?[['الاسم','التليفون','المصدر','المرحلة','القيمة','متابعة','المطلوب','ملاحظات']].concat(S.contacts.map(c=>[c.name,c.phone,c.source,stageOf(c),c.value,c.nextDate,c.nextNote,c.notes]))
+    :[['التاريخ','العميل','النوع','التفاصيل']].concat(S.acts.map(a=>{const c=S.contacts.find(x=>x.id==a.cid);return [a.date,c?c.name:'',a.type,a.text]}));
+  dl(k+'.csv',rows.map(r=>r.map(x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv');
+}
+function printContact(id){
+  const c=S.contacts.find(x=>x.id==id); if(!c) return;
+  $('#print').innerHTML=`<h2>${esc(S.set.brand)}</h2><p>كارت عميل — ${today()}</p>
+  <table><tr><th>الاسم</th><td>${esc(c.name)}</td></tr><tr><th>التليفون</th><td dir="ltr" style="text-align:right">${esc(c.phone||'')}</td></tr>
+  <tr><th>المرحلة</th><td>${stageOf(c)}</td></tr><tr><th>القيمة المتوقعة</th><td>${c.value?m(c.value):'—'}</td></tr>
+  <tr><th>المصدر</th><td>${esc(c.source||'')}</td></tr><tr><th>المتابعة الجاية</th><td>${esc(c.nextDate||'—')}</td></tr>
+  <tr><th>ملاحظات</th><td>${esc(c.notes||'')}</td></tr></table>
+  <h3>سجل النشاط</h3><table><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th></tr>${actsOf(c.id).map(a=>`<tr><td>${a.date}</td><td>${esc(a.type)}</td><td>${esc(a.text||'')}</td></tr>`).join('')||'<tr><td colspan="3">مفيش</td></tr>'}</table>`;
+  setTimeout(()=>window.print(),100);
+}
+
+render();
+</script>
+</body>
+</html>
