@@ -1,0 +1,152 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مصروفاتي</title>
+<style>
+*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;margin:0;background:#f4f6fb;color:#1f2937}
+header{background:#0f766e;color:#fff;padding:10px 16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+header b{font-size:18px}nav{display:flex;flex-wrap:wrap;gap:6px}nav button{background:#128a80;color:#fff;border:0;padding:8px 12px;border-radius:6px;cursor:pointer;font:inherit}
+nav button.on{background:#fff;color:#0f766e}
+main{padding:16px;max-width:900px;margin:auto}
+.card{background:#fff;border-radius:10px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px #0002}
+input,select,button.a{font:inherit;padding:8px;border:1px solid #cbd5e1;border-radius:7px;margin:2px}
+button.a{background:#0f766e;color:#fff;border:0;cursor:pointer}button.r{background:#b91c1c}button.g{background:#166534}
+.total{font-size:30px;font-weight:bold;text-align:center;margin:6px 0}
+.months{display:flex;justify-content:space-between;align-items:center;font-weight:bold}
+.months button{background:#e2e8f0;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}
+.bar{height:10px;background:#e5e7eb;border-radius:8px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:#0f766e}.bar i.warn{background:#d97706}.bar i.over{background:#b91c1c}
+.cat{margin:8px 0}.cat .row{display:flex;justify-content:space-between;font-size:14px}
+.cat .bar i{background:#5eead4}
+table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e5e7eb;padding:7px;text-align:right}th{background:#ecfdf5}
+.f{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.muted{color:#64748b;font-size:13px}.nw{white-space:nowrap}
+#print{display:none}
+@media (max-width:520px){main{padding:10px}header{padding:8px 10px}main input:not([type=checkbox]),main select{width:100%!important}main .card{overflow-x:auto}table{font-size:11.5px}th,td{padding:4px 3px}td button{padding:5px 6px;font-size:11.5px;margin:1px}}
+@media print{@page{size:A4;margin:12mm}html,body{background:#fff!important}body *{visibility:hidden}#print,#print *{visibility:visible}#print{display:block;position:absolute;top:0;right:0;left:0}#print h2{margin:0 0 4px}#print table{width:100%;border-collapse:collapse}#print th,#print td{border-bottom:1px solid #ccc;padding:6px;text-align:right}#print th{background:#f2f4f8}#print .sum{margin:10px 0;font-size:14px}
+</style></head><body>
+<header><b>مصروفاتي</b><nav id="nav"></nav></header><main id="app"></main><div id="print"></div>
+<script>
+const DEFCATS=[['food','أكل وشرب'],['transport','مواصلات'],['bills','فواتير ومرافق'],['health','صحة'],['edu','تعليم'],['shop','تسوق'],['fun','ترفيه'],['home','البيت'],['other','أخرى']];
+const catName=(cats,k)=>(cats.find(c=>c.k===k)||{n:'أخرى'}).n;
+function newState(){return {v:1,id:1,cats:DEFCATS.map(([k,n])=>({k,n})),items:[],budget:0}}
+function addCat(s,k,n){const key=String(k||'').trim()||('c'+(s.id++));if(s.cats.some(c=>c.k===key))throw new Error('التصنيف موجود');
+  const c={k:key,n:String(n||'').trim()};if(!c.n)throw new Error('اكتب اسم التصنيف');s.cats.push(c);return c}
+function delCat(s,k){if(k==='other')throw new Error('مش ممكن تحذف تصنيف "أخرى"');s.cats=s.cats.filter(c=>c.k!==k);
+  s.items.forEach(i=>{if(i.cat===k)i.cat='other'});return true}
+function addItem(s,o){const amt=Math.round(Number(o.amount)*100)/100;
+  if(!(amt>0))throw new Error('المبلغ لازم يكون أكبر من صفر');
+  const d=/^\d{4}-\d{2}-\d{2}$/.test(o.date||'')?o.date:new Date().toISOString().slice(0,10);
+  const it={id:s.id++,amount:amt,cat:o.cat||'other',date:d,note:String(o.note||'').trim(),pay:o.pay==='card'?'card':'cash'};
+  s.items.push(it);return it}
+function delItem(s,id){const i=s.items.findIndex(x=>x.id==id);if(i<0)return false;s.items.splice(i,1);return true}
+function updItem(s,id,o){const it=s.items.find(x=>x.id==id);if(!it)return null;
+  if(o.amount!=null){const a=Math.round(Number(o.amount)*100)/100;if(!(a>0))throw new Error('المبلغ لازم يكون أكبر من صفر');it.amount=a}
+  if(o.cat)it.cat=o.cat; if(o.date&&/^\d{4}-\d{2}-\d{2}$/.test(o.date))it.date=o.date;
+  if(o.note!=null)it.note=String(o.note).trim(); if(o.pay)it.pay=o.pay; return it}
+function fmtDate(iso){if(!iso)return '';const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso);return m?`${m[3]}/${m[2]}/${m[1]}`:String(iso)}
+function parseDate(txt){const s=String(txt||'').trim();if(!s)return '';
+  let m=/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/.exec(s);if(m){const d=+m[1],mo=+m[2],y=+m[3];
+    if(d<1||d>31||mo<1||mo>12)return '';return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`}
+  m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);if(m)return s;return ''}
+const monthOf=d=>String(d||'').slice(0,7);
+function prevMonth(m){const [y,mo]=m.split('-').map(Number);const d=new Date(Date.UTC(y,mo-2,1));return d.toISOString().slice(0,7)}
+function nextMonth(m){const [y,mo]=m.split('-').map(Number);const d=new Date(Date.UTC(y,mo,1));return d.toISOString().slice(0,7)}
+function monthItems(s,m){return s.items.filter(i=>monthOf(i.date)===m)}
+function monthTotal(s,m){return Math.round(monthItems(s,m).reduce((a,i)=>a+i.amount,0)*100)/100}
+function byCat(s,m){const out={};monthItems(s,m).forEach(i=>out[i.cat]=Math.round(((out[i.cat]||0)+i.amount)*100)/100);
+  return Object.entries(out).map(([k,v])=>({k,n:catName(s.cats,k),v})).sort((a,b)=>b.v-a.v)}
+function daily(s,m){const list=monthItems(s,m);if(!list.length)return 0;
+  const days=new Set(list.map(i=>i.date)).size;return Math.round(list.reduce((a,i)=>a+i.amount,0)/days*100)/100}
+function budgetState(s,m){const b=Number(s.budget)||0,t=monthTotal(s,m);
+  if(!b)return {b:0,t,left:0,pct:0,over:false,warn:false};
+  const pct=Math.round(t/b*100);return {b,t,left:Math.round((b-t)*100)/100,pct,over:t>b,warn:pct>=80&&t<=b}}
+function compare(s,m){const cur=monthTotal(s,m),pre=monthTotal(s,prevMonth(m));
+  const diff=Math.round((cur-pre)*100)/100;return {cur,pre,diff,pct:pre?Math.round(diff/pre*100):null}}
+function filterItems(s,o){o=o||{};const q=String(o.q||'').trim().toLowerCase();
+  return s.items.filter(i=>{
+    if(o.month&&monthOf(i.date)!==o.month)return false;
+    if(o.cat&&i.cat!==o.cat)return false;
+    if(o.pay&&i.pay!==o.pay)return false;
+    if(q&&!(i.note+' '+catName(s.cats,i.cat)).toLowerCase().includes(q))return false;
+    return true}).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)}
+function exportRows(s,list){return [['التاريخ','التصنيف','المبلغ','الدفع','ملاحظات']].concat(
+  (list||s.items.slice().sort((a,b)=>b.date.localeCompare(a.date))).map(i=>[i.date,catName(s.cats,i.cat),i.amount,i.pay==='card'?'بطاقة':'كاش',i.note]))}
+function toCSV(rows){return rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')}
+
+const KEY='exp_app_v1';
+function load(){try{const r=localStorage.getItem(KEY);if(!r)return newState();const o=JSON.parse(r);const s=newState();
+ s.v=1;s.id=o.id||1;s.cats=o.cats&&o.cats.length?o.cats:s.cats;s.items=o.items||[];s.budget=o.budget||0;return s}catch(e){return newState()}}
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+let S=load();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=()=>new Date().toISOString().slice(0,10);
+const money=n=>Number(n).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/\u066B/g,'.')+' ج.م';
+const monthName=m=>{const [y,mo]=m.split('-').map(Number);return new Date(Date.UTC(y,mo-1,1)).toLocaleDateString('ar-EG',{month:'long',year:'numeric'})};
+let tab='home', M=monthOf(today()), F={cat:'',q:'',pay:''}, editId=null;
+const tabs={home:'الشهر',log:'السجل',set:'الإعدادات'};
+function nav(){$('#nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render()">${v}</button>`).join('')}
+function render(){nav();$('#app').innerHTML=V[tab]()}
+const V={
+home(){const t=monthTotal(S,M),b=budgetState(S,M),c=compare(S,M),cats=byCat(S,M),mx=cats.length?cats[0].v:1;
+ return `<div class="card"><div class="months"><button onclick="shift(-1)">‹ السابق</button><span>${monthName(M)}</span><button onclick="shift(1)">التالي ›</button></div>
+ <div class="total">${money(t)}</div>
+ <div class="muted" style="text-align:center">${monthItems(S,M).length} عملية · متوسط اليوم ${money(daily(S,M))}</div>
+ ${b.b?`<div style="margin-top:10px"><div class="row" style="display:flex;justify-content:space-between;font-size:14px"><span>الميزانية ${money(b.b)}</span><span>${b.pct}%</span></div><div class="bar"><i class="${b.over?'over':b.warn?'warn':''}" style="width:${Math.min(100,b.pct)}%"></i></div><div class="muted">${b.over?`تجاوزت الميزانية بـ ${money(Math.abs(b.left))}`:`فاضل ${money(b.left)}`}</div></div>`:`<div class="muted" style="margin-top:8px">مفيش ميزانية محددة — تقدر تحددها من الإعدادات</div>`}
+ ${c.pct!==null?`<div class="muted" style="margin-top:8px">مقارنة بالشهر اللي فات: ${c.diff>0?'+':''}${money(c.diff)} (${c.pct>0?'+':''}${c.pct}%)</div>`:''}
+ </div>
+ ${addForm()}
+ <div class="card"><h3 style="margin-top:0">المصاريف حسب التصنيف</h3>
+ ${cats.length?cats.map(x=>`<div class="cat"><div class="row"><span>${esc(x.n)}</span><span>${money(x.v)}</span></div><div class="bar"><i style="width:${Math.round(x.v/mx*100)}%"></i></div></div>`).join(''):'<div class="muted">مفيش مصاريف الشهر ده</div>'}</div>`},
+log(){const list=filterItems(S,{...F,month:M});
+ return `<div class="card"><div class="f"><select onchange="F.cat=this.value;render()"><option value="">كل التصنيفات</option>${S.cats.map(c=>`<option value="${c.k}" ${F.cat===c.k?'selected':''}>${esc(c.n)}</option>`).join('')}</select>
+ <select onchange="F.pay=this.value;render()"><option value="">كاش وبطاقة</option><option value="cash" ${F.pay==='cash'?'selected':''}>كاش</option><option value="card" ${F.pay==='card'?'selected':''}>بطاقة</option></select>
+ <input placeholder="بحث في الملاحظات" value="${esc(F.q)}" onchange="F.q=this.value;render()" style="flex:1;min-width:140px">
+ <button class="a" onclick="F={cat:'',q:'',pay:''};render()">مسح</button></div>
+ <div class="muted" style="margin-top:8px">${monthName(M)} · ${list.length} عملية · الإجمالي ${money(list.reduce((a,i)=>a+i.amount,0))}</div></div>
+ <div class="card"><table><tr><th>التاريخ</th><th>التصنيف</th><th>المبلغ</th><th>الدفع</th><th>ملاحظات</th><th></th></tr>
+ ${list.map(i=>`<tr><td>${fmtDate(i.date)}</td><td>${esc(catName(S.cats,i.cat))}</td><td class="nw">${money(i.amount)}</td><td>${i.pay==='card'?'بطاقة':'كاش'}</td><td>${esc(i.note)}</td><td><button class="a" onclick="editItem(${i.id})">تعديل</button> <button class="a r" onclick="rmItem(${i.id})">حذف</button></td></tr>`).join('')||'<tr><td colspan="6">مفيش مصاريف</td></tr>'}</table>
+ <p><button class="a" onclick="printMonth()">طباعة الشهر</button> <button class="a g" onclick="csvOut()">تصدير CSV</button></p></div>`},
+set(){return `<div class="card"><h3 style="margin-top:0">الميزانية الشهرية</h3>
+ <div class="f"><input id="bget" type="number" step="any" value="${S.budget||''}" placeholder="مثال 5000" style="width:140px"><button class="a" onclick="saveBudget()">حفظ</button>${S.budget?`<button class="a r" onclick="S.budget=0;save();render()">إلغاء الميزانية</button>`:''}</div>
+ <div class="muted">الميزانية بتتطبق على كل شهر، ولو قربت منها بيتحول الشريط لأصفر، ولو عديتها بيبقى أحمر.</div></div>
+ <div class="card"><h3 style="margin-top:0">التصنيفات</h3>
+ <div class="f"><input id="cn" placeholder="اسم التصنيف الجديد" style="flex:1;min-width:160px"><button class="a" onclick="addCatUI()">إضافة</button></div>
+ <table>${S.cats.map(c=>`<tr><td>${esc(c.n)}</td><td class="muted">${S.items.filter(i=>i.cat===c.k).length} عملية</td><td>${c.k==='other'?'':`<button class="a r" onclick="rmCat('${c.k}')">حذف</button>`}</td></tr>`).join('')}</table>
+ <div class="muted">لو حذفت تصنيف، مصاريفه بتتنقل لـ"أخرى" ومش بتضيع.</div></div>
+ <div class="card"><h3 style="margin-top:0">النسخ الاحتياطي</h3>
+ <p><button class="a" onclick="backup()">تحميل نسخة JSON</button> <input type="file" accept=".json" onchange="restore(this)"></p>
+ <div class="muted">بياناتك محفوظة في المتصفح بس. خد نسخة كل فترة، لأن مسح بيانات المتصفح بيمسح كل حاجة.</div></div>`}
+};
+function addForm(){const e=editId?S.items.find(i=>i.id===editId):null;
+ return `<div class="card"><h3 style="margin-top:0">${e?'تعديل مصروف':'مصروف جديد'}</h3>
+ <div class="f"><input id="famt" type="number" step="any" placeholder="المبلغ" style="width:110px" value="${e?e.amount:''}">
+ <select id="fcat">${S.cats.map(c=>`<option value="${c.k}" ${(e?e.cat:'')===c.k?'selected':''}>${esc(c.n)}</option>`).join('')}</select>
+ <input id="fdate" placeholder="يوم/شهر/سنة" style="width:120px" value="${e?fmtDate(e.date):fmtDate(today())}">
+ <select id="fpay"><option value="cash" ${(e?e.pay:'cash')==='cash'?'selected':''}>كاش</option><option value="card" ${e&&e.pay==='card'?'selected':''}>بطاقة</option></select>
+ <input id="fnote" placeholder="ملاحظات (اختياري)" style="flex:1;min-width:140px" value="${e?esc(e.note):''}"></div>
+ <button class="a" onclick="saveItem()">${e?'حفظ التعديل':'إضافة'}</button>${e?' <button class="a r" onclick="editId=null;render()">إلغاء</button>':''}</div>`}
+function shift(d){M=d>0?nextMonth(M):prevMonth(M);render()}
+function saveItem(){const raw=$('#fdate').value.trim();const d=parseDate(raw)||(raw?null:today());
+ if(!d)return alert('التاريخ لازم يكون يوم/شهر/سنة - مثال 25/12/2026');
+ const data={amount:$('#famt').value,cat:$('#fcat').value,date:d,pay:$('#fpay').value,note:$('#fnote').value};
+ try{ if(editId){updItem(S,editId,data);editId=null} else {addItem(S,data);M=monthOf(d)} save();render() }catch(e){alert(e.message)}}
+function editItem(id){editId=id;tab='home';render();window.scrollTo(0,0)}
+function rmItem(id){if(!confirm('حذف المصروف؟'))return;delItem(S,id);save();render()}
+function saveBudget(){const v=+$('#bget').value;if(v<0)return alert('الميزانية مش بالسالب');S.budget=v>0?Math.round(v*100)/100:0;save();render()}
+function addCatUI(){const n=$('#cn').value.trim();if(!n)return alert('اكتب اسم التصنيف');
+ try{addCat(S,'c'+(Date.now()%100000),n);save();render()}catch(e){alert(e.message)}}
+function rmCat(k){if(!confirm('حذف التصنيف؟ مصاريفه هتتنقل لـ"أخرى"'))return;try{delCat(S,k);save();render()}catch(e){alert(e.message)}}
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type||'text/plain;charset=utf-8'}));a.download=name;a.click()}
+function csvOut(){dl('مصاريف-'+M+'.csv','\uFEFF'+toCSV(exportRows(S,filterItems(S,{...F,month:M}))),'text/csv;charset=utf-8')}
+function backup(){dl('مصروفات-نسخة.json',JSON.stringify(S,null,1),'application/json')}
+function restore(el){const f=el.files&&el.files[0];if(!f)return;f.text().then(t=>{let o;try{o=JSON.parse(t)}catch(e){return alert('الملف مش JSON صالح')}
+ if(!o||!Array.isArray(o.items)||!Array.isArray(o.cats))return alert('الملف مش نسخة من البرنامج');
+ if(!confirm('استبدال البيانات الحالية بالنسخة دي؟'))return;
+ S={v:1,id:o.id||1,cats:o.cats,items:o.items,budget:o.budget||0};save();render();alert('تم الاسترجاع')})}
+function printMonth(){const list=filterItems(S,{month:M});const cats=byCat(S,M);const t=monthTotal(S,M);
+ $('#print').innerHTML=`<h2>مصروفات ${monthName(M)}</h2><div class="sum">الإجمالي: ${money(t)} · عدد العمليات: ${list.length}</div>
+ <table><tr><th>التصنيف</th><th>الإجمالي</th></tr>${cats.map(c=>`<tr><td>${esc(c.n)}</td><td>${money(c.v)}</td></tr>`).join('')}</table>
+ <h3>التفاصيل</h3><table><tr><th>التاريخ</th><th>التصنيف</th><th>المبلغ</th><th>الدفع</th><th>ملاحظات</th></tr>
+ ${list.map(i=>`<tr><td>${fmtDate(i.date)}</td><td>${esc(catName(S.cats,i.cat))}</td><td class="nw">${money(i.amount)}</td><td>${i.pay==='card'?'بطاقة':'كاش'}</td><td>${esc(i.note)}</td></tr>`).join('')}</table>`;
+ setTimeout(()=>window.print(),100)}
+render();
+</script></body></html>
