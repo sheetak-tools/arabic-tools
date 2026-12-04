@@ -1,0 +1,170 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>إدارة المشاريع</title>
+<style>
+*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;margin:0;background:#f3f5f9;color:#1f2937}
+header{background:#1e3a8a;color:#fff;padding:10px 16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+header b{font-size:18px}nav{display:flex;flex-wrap:wrap;gap:6px}nav button{background:#2749a8;color:#fff;border:0;padding:8px 12px;border-radius:6px;cursor:pointer;font:inherit}
+nav button.on{background:#fff;color:#1e3a8a}
+main{padding:16px;max-width:1200px;margin:auto}
+.card{background:#fff;border-radius:8px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px #0002}
+input,select,textarea,button.a{font:inherit;padding:7px;border:1px solid #bbb;border-radius:6px;margin:2px}
+textarea{width:100%;min-height:54px}button.a{background:#1e3a8a;color:#fff;border:0;cursor:pointer}button.r{background:#b91c1c}button.g{background:#166534}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.k{background:#eef2ff;padding:10px;border-radius:8px;text-align:center}.k b{display:block;font-size:20px}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.col{background:#e8edf7;border-radius:8px;padding:8px;min-height:120px}
+.col h4{margin:2px 0 8px;font-size:14px;display:flex;justify-content:space-between}
+.t{background:#fff;border-radius:7px;padding:8px;margin-bottom:8px;border-right:4px solid #94a3b8;box-shadow:0 1px 2px #0001}
+.t.high{border-right-color:#dc2626}.t.med{border-right-color:#f59e0b}.t.low{border-right-color:#16a34a}
+.t.late{background:#fef2f2}
+.t b{display:block;font-size:14px;margin-bottom:3px}
+.t .m{font-size:12px;color:#64748b;display:flex;gap:8px;flex-wrap:wrap}
+.t .m .d{color:#b91c1c;font-weight:bold}
+.t .acts{margin-top:6px;display:flex;gap:4px;flex-wrap:wrap}
+.t .acts button{font-size:12px;padding:3px 7px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:5px;cursor:pointer}
+.chip{display:inline-block;font-size:11px;background:#e0e7ff;color:#1e3a8a;padding:1px 6px;border-radius:10px}
+table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e5e7eb;padding:6px;text-align:right}th{background:#eef2ff}
+.f{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.bar{height:8px;background:#e5e7eb;border-radius:6px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:#166534}
+#print{display:none}
+@media (max-width:820px){.board{grid-template-columns:1fr 1fr}}
+@media (max-width:520px){main{padding:10px}header{padding:8px 10px}nav button{padding:7px 10px}.board{grid-template-columns:1fr}main input:not([type=checkbox]),main select{width:100%!important}main .card{overflow-x:auto}table{font-size:12.5px}th,td{padding:5px 4px}}
+@media print{@page{size:A4;margin:12mm}html,body{background:#fff!important}body *{visibility:hidden}#print,#print *{visibility:visible}#print{display:block;position:absolute;top:0;right:0;left:0}#print h2{margin:0 0 6px}#print table{width:100%;border-collapse:collapse}#print th,#print td{border-bottom:1px solid #ccc;padding:6px;text-align:right}#print th{background:#f2f4f8}}
+</style></head><body>
+<header><b>إدارة المشاريع</b><nav id="nav"></nav></header><main id="app"></main><div id="print"></div>
+<script>
+const STATUSES=[['todo','جديد'],['doing','شغال'],['review','مراجعة'],['done','خلص']];
+const PRIOS=[['high','عالي'],['med','متوسط'],['low','منخفض']];
+function fmtDate(iso){if(!iso)return '';const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso);return m?`${m[3]}/${m[2]}/${m[1]}`:String(iso)}
+function parseDate(txt){const s=String(txt||'').trim();if(!s)return '';
+  let m=/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/.exec(s); if(m){const d=+m[1],mo=+m[2],y=+m[3];
+    if(d<1||d>31||mo<1||mo>12)return ''; const dt=new Date(Date.UTC(y,mo-1,d));
+    return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`}
+  m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if(m)return s;
+  return ''}
+const stName=k=>(STATUSES.find(x=>x[0]===k)||['',''])[1];
+const prName=k=>(PRIOS.find(x=>x[0]===k)||['',''])[1];
+function newState(){return {v:1,id:1,projects:[],tasks:[],log:[]}}
+function addProject(s,name,color){const p={id:s.id++,name:String(name||'').trim(),color:color||'#166534',created:new Date().toISOString().slice(0,10)};s.projects.push(p);return p}
+function addTask(s,t){const now=new Date().toISOString();
+  const task={id:s.id++,pid:t.pid||'',title:String(t.title||'').trim(),desc:t.desc||'',prio:t.prio||'med',st:t.st||'todo',due:t.due||'',who:t.who||'',created:now,doneAt:''};
+  if(!task.title) throw new Error('المهمة لازم يكون لها عنوان');
+  s.tasks.push(task);return task}
+function findTask(s,id){return s.tasks.find(t=>t.id==id)}
+function setStatus(s,id,st){const t=findTask(s,id);if(!t)return null;
+  if(!STATUSES.some(x=>x[0]===st))throw new Error('حالة غلط');
+  t.st=st;t.doneAt=st==='done'?new Date().toISOString():'';return t}
+function move(s,id,dir){const t=findTask(s,id);if(!t)return null;
+  const i=STATUSES.findIndex(x=>x[0]===t.st), n=Math.max(0,Math.min(STATUSES.length-1,i+dir));
+  return setStatus(s,id,STATUSES[n][0])}
+function delTask(s,id){const i=s.tasks.findIndex(t=>t.id==id);if(i<0)return false;s.tasks.splice(i,1);return true}
+function delProject(s,id){s.projects=s.projects.filter(p=>p.id!=id);s.tasks=s.tasks.filter(t=>t.pid!=id);return true}
+function overdue(t,today){return !!(t.due&&t.st!=='done'&&t.due<today)}
+function sortTasks(list){const pr={high:0,med:1,low:2};
+  return list.slice().sort((a,b)=>{
+    if((a.st==='done')!==(b.st==='done'))return a.st==='done'?1:-1;
+    const d=(a.due||'9999').localeCompare(b.due||'9999'); if(d)return d;
+    return (pr[a.prio]??1)-(pr[b.prio]??1)})}
+function filterTasks(s,o){o=o||{};const q=String(o.q||'').trim().toLowerCase();
+  let list=s.tasks.filter(t=>{
+    if(o.pid&&String(t.pid)!==String(o.pid))return false;
+    if(o.st&&t.st!==o.st)return false;
+    if(o.prio&&t.prio!==o.prio)return false;
+    if(o.who&&String(t.who||'').toLowerCase().indexOf(String(o.who).toLowerCase())<0)return false;
+    if(o.overdue&&!overdue(t,o.today||new Date().toISOString().slice(0,10)))return false;
+    if(q&&!(t.title+' '+t.desc+' '+(t.who||'')).toLowerCase().includes(q))return false;
+    return true});
+  return sortTasks(list)}
+function stats(s,pid){const list=pid?s.tasks.filter(t=>String(t.pid)===String(pid)):s.tasks;
+  const by={};STATUSES.forEach(([k])=>by[k]=0);list.forEach(t=>by[t.st]=(by[t.st]||0)+1);
+  const today=new Date().toISOString().slice(0,10);
+  return {total:list.length,by,open:list.length-by.done,done:by.done,
+    late:list.filter(t=>overdue(t,today)).length,
+    pct:list.length?Math.round(by.done/list.length*100):0}}
+function exportRows(s){return [['المشروع','المهمة','الوصف','الحالة','الأولوية','المسؤول','الاستحقاق','اتعملت']].concat(
+  s.tasks.map(t=>[(s.projects.find(p=>p.id==t.pid)||{name:''}).name,t.title,t.desc,stName(t.st),prName(t.prio),t.who,fmtDate(t.due),fmtDate(t.doneAt)]))}
+function toCSV(rows){return rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')}
+
+const KEY='pm_app_v1';
+function load(){try{const r=localStorage.getItem(KEY);if(!r)return newState();const o=JSON.parse(r);const s=newState();s.v=1;s.id=o.id||1;s.projects=o.projects||[];s.tasks=(o.tasks||[]).map(t=>({st:'todo',prio:'med',desc:'',who:'',due:'',doneAt:'',...t}));s.log=o.log||[];return s}catch(e){return newState()}}
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+let S=load();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=()=>new Date().toISOString().slice(0,10);
+const pname=id=>(S.projects.find(p=>p.id==id)||{name:'بدون مشروع'}).name;
+let tab='board', editing=null, F={pid:'',st:'',prio:'',q:'',late:false};
+const tabs={board:'اللوحة',list:'المهام',projects:'المشاريع',report:'تقارير'};
+
+function nav(){ $('#nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render()">${v}</button>`).join('') }
+function render(){nav();$('#app').innerHTML=V[tab]()}
+const V={
+board(){const s=stats(S,F.pid||null);
+ return `<div class="card"><div class="grid">
+ <div class="k">كل المهام<b>${s.total}</b></div><div class="k">شغال عليها<b>${s.open}</b></div>
+ <div class="k">خلصت<b>${s.done}</b></div><div class="k">متأخرة<b style="color:${s.late?'#b91c1c':'inherit'}">${s.late}</b></div>
+ <div class="k">نسبة الإنجاز<b>${s.pct}%</b></div></div></div>
+ <div class="card"><div style="display:flex;justify-content:space-between;font-size:13px;color:#475569"><span>نسبة الإنجاز</span><span>${s.done} من ${s.total}</span></div><div class="bar"><i style="width:${s.pct}%"></i></div></div>
+ ${formCard()}
+ <div class="card">${filterBar()}</div>
+ <div class="board">${STATUSES.map(([k,n])=>`<div class="col"><h4>${n}<span>${filterTasks(S,{...F,st:k}).length}</span></h4>${filterTasks(S,{...F,st:k}).map(card).join('')||'<div style="color:#94a3b8;font-size:12px">مفيش مهام</div>'}</div>`).join('')}</div>`},
+list(){const list=filterTasks(S,F);
+ return `${formCard()}<div class="card">${filterBar()}</div>
+ <div class="card"><h3 style="margin-top:0">قائمة المهام (${list.length})</h3><table><tr><th>المهمة</th><th>المشروع</th><th>الحالة</th><th>الأولوية</th><th>المسؤول</th><th>الاستحقاق</th><th></th></tr>
+ ${list.map(t=>`<tr style="${t.st==='done'?'color:#94a3b8':''}"><td>${esc(t.title)}</td><td>${esc(pname(t.pid))}</td><td>${stName(t.st)}</td><td>${prName(t.prio)}</td><td>${esc(t.who)}</td><td class="${overdue(t,today())?'d':''}">${t.due?fmtDate(t.due):'-'}</td><td><button class="a" onclick="editTask(${t.id})">تعديل</button> <button class="a r" onclick="rmTask(${t.id})">حذف</button></td></tr>`).join('')||'<tr><td colspan="7">مفيش مهام مطابقة</td></tr>'}</table>
+ <p><button class="a" onclick="printList()">طباعة القائمة</button> <button class="a g" onclick="csvOut()">تصدير CSV</button> <button class="a" onclick="backup()">نسخة احتياطية JSON</button> <input type="file" accept=".json" onchange="restore(this)"></p></div>`},
+projects(){return `<div class="card"><h3 style="margin-top:0">إضافة مشروع</h3><div class="f"><input id="pn" placeholder="اسم المشروع" style="flex:1;min-width:200px"><button class="a" onclick="addP()">إضافة</button></div></div>
+ <div class="card"><table><tr><th>المشروع</th><th>المهام</th><th>خلص</th><th>متأخر</th><th>الإنجاز</th><th></th></tr>
+ ${S.projects.map(p=>{const s=stats(S,p.id);return `<tr><td><span class="chip" style="background:${p.color}22;color:${p.color}">${esc(p.name)}</span></td><td>${s.total}</td><td>${s.done}</td><td>${s.late}</td><td>${s.pct}%</td><td><button class="a" onclick="F.pid=${p.id};tab='board';render()">فتح</button> <button class="a r" onclick="rmP(${p.id})">حذف</button></td></tr>`}).join('')||'<tr><td colspan="6">مفيش مشاريع لسه</td></tr>'}</table></div>`},
+report(){const rows=S.projects.map(p=>({name:p.name,...stats(S,p.id)}));const all=stats(S,null);
+ return `<div class="card"><h3 style="margin-top:0">ملخص كل المشاريع</h3><table><tr><th>المشروع</th><th>المهام</th><th>خلص</th><th>مفتوح</th><th>متأخر</th><th>الإنجاز</th></tr>
+ ${rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.total}</td><td>${r.done}</td><td>${r.open}</td><td>${r.late}</td><td>${r.pct}%</td></tr>`).join('')}
+ <tr><th>الإجمالي</th><th>${all.total}</th><th>${all.done}</th><th>${all.open}</th><th>${all.late}</th><th>${all.pct}%</th></tr></table></div>
+ <div class="card"><h3 style="margin-top:0">المتأخرة</h3><table><tr><th>المهمة</th><th>المشروع</th><th>المسؤول</th><th>الاستحقاق</th></tr>
+ ${sortTasks(S.tasks.filter(t=>overdue(t,today()))).map(t=>`<tr><td>${esc(t.title)}</td><td>${esc(pname(t.pid))}</td><td>${esc(t.who)}</td><td class="d">${fmtDate(t.due)}</td></tr>`).join('')||'<tr><td colspan="4">مفيش متأخرات</td></tr>'}</table></div>`}
+};
+
+function formCard(){const e=editing?findTask(S,editing):null;
+ return `<div class="card"><h3 style="margin-top:0">${e?'تعديل مهمة':'مهمة جديدة'}</h3>
+ <div class="f"><input id="ftitle" placeholder="عنوان المهمة" style="flex:2;min-width:180px" value="${e?esc(e.title):''}">
+ <select id="fpid">${['<option value="">بدون مشروع</option>'].concat(S.projects.map(p=>`<option value="${p.id}" ${e&&e.pid==p.id?'selected':''}>${esc(p.name)}</option>`)).join('')}</select>
+ <select id="fprio">${PRIOS.map(([k,n])=>`<option value="${k}" ${(e?e.prio:'med')===k?'selected':''}>${n}</option>`).join('')}</select>
+ <select id="fst">${STATUSES.map(([k,n])=>`<option value="${k}" ${(e?e.st:'todo')===k?'selected':''}>${n}</option>`).join('')}</select>
+ <input id="fdue" placeholder="يوم/شهر/سنة" value="${e?fmtDate(e.due):''}" style="width:130px"><input id="fwho" placeholder="المسؤول" style="width:120px" value="${e?esc(e.who):''}"></div>
+ <textarea id="fdesc" placeholder="تفاصيل (اختياري)">${e?esc(e.desc):''}</textarea>
+ <button class="a" onclick="saveTask()">${e?'حفظ التعديل':'إضافة المهمة'}</button>${e?' <button class="a r" onclick="editing=null;render()">إلغاء</button>':''}</div>`}
+function filterBar(){return `<div class="f">فلتر:
+ <select onchange="F.pid=this.value;render()"><option value="">كل المشاريع</option>${S.projects.map(p=>`<option value="${p.id}" ${F.pid==p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
+ <select onchange="F.st=this.value;render()"><option value="">كل الحالات</option>${STATUSES.map(([k,n])=>`<option value="${k}" ${F.st===k?'selected':''}>${n}</option>`).join('')}</select>
+ <select onchange="F.prio=this.value;render()"><option value="">كل الأولويات</option>${PRIOS.map(([k,n])=>`<option value="${k}" ${F.prio===k?'selected':''}>${n}</option>`).join('')}</select>
+ <input placeholder="بحث" value="${esc(F.q)}" onchange="F.q=this.value;render()" style="width:130px">
+ <label><input type="checkbox" ${F.late?'checked':''} onchange="F.late=this.checked;render()"> المتأخرة بس</label>
+ <button class="a" onclick="F={pid:'',st:'',prio:'',q:'',late:false};render()">مسح</button></div>`}
+function card(t){const late=overdue(t,today());
+ return `<div class="t ${t.prio} ${late?'late':''}"><b>${esc(t.title)}</b>
+ <div class="m">${t.pid?`<span class="chip">${esc(pname(t.pid))}</span>`:''}${t.who?`<span>${esc(t.who)}</span>`:''}${t.due?`<span class="${late?'d':''}">${fmtDate(t.due)}</span>`:''}<span>${prName(t.prio)}</span></div>
+ <div class="acts">${t.st!=='todo'?`<button onclick="mv(${t.id},-1)">→ رجّع</button>`:''}${t.st!=='done'?`<button onclick="mv(${t.id},1)">قدّم ←</button>`:''}<button onclick="editTask(${t.id})">تعديل</button><button onclick="rmTask(${t.id})">حذف</button></div></div>`}
+
+function saveTask(){const title=$('#ftitle').value.trim(); if(!title)return alert('اكتب عنوان المهمة');
+ const rawDue=$('#fdue').value.trim(); if(rawDue&&!parseDate(rawDue))return alert('التاريخ لازم يكون يوم/شهر/سنة - مثال 25/12/2026');
+ const data={title,desc:$('#fdesc').value,pid:$('#fpid').value,prio:$('#fprio').value,st:$('#fst').value,due:parseDate($('#fdue').value),who:$('#fwho').value.trim()};
+ if(editing){const t=findTask(S,editing);Object.assign(t,data);if(data.st==='done'&&!t.doneAt)t.doneAt=new Date().toISOString();if(data.st!=='done')t.doneAt='';editing=null}
+ else addTask(S,data);
+ save();render()}
+function editTask(id){editing=id;tab='board';render();window.scrollTo(0,0)}
+function mv(id,d){move(S,id,d);save();render()}
+function rmTask(id){if(!confirm('حذف المهمة؟'))return;delTask(S,id);save();render()}
+function addP(){const n=$('#pn').value.trim();if(!n)return alert('اكتب اسم المشروع');addProject(S,n,['#1e3a8a','#166534','#b45309','#7e22ce','#0f766e'][S.projects.length%5]);save();render()}
+function rmP(id){if(!confirm('حذف المشروع وكل مهامه؟'))return;delProject(S,id);save();render()}
+function printList(){const list=filterTasks(S,F);
+ $('#print').innerHTML=`<h2>قائمة المهام (${list.length})</h2><p>${new Date().toLocaleDateString('ar-EG')}</p><table><tr><th>المهمة</th><th>المشروع</th><th>الحالة</th><th>الأولوية</th><th>المسؤول</th><th>الاستحقاق</th></tr>
+ ${list.map(t=>`<tr><td>${esc(t.title)}</td><td>${esc(pname(t.pid))}</td><td>${stName(t.st)}</td><td>${prName(t.prio)}</td><td>${esc(t.who)}</td><td>${t.due?fmtDate(t.due):'-'}</td></tr>`).join('')}</table>`;
+ setTimeout(()=>window.print(),100)}
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type||'text/plain;charset=utf-8'}));a.download=name;a.click()}
+function csvOut(){dl('tasks.csv','\uFEFF'+toCSV(exportRows(S)),'text/csv;charset=utf-8')}
+function backup(){dl('projects-backup.json',JSON.stringify(S,null,1),'application/json')}
+function restore(el){const f=el.files&&el.files[0];if(!f)return;f.text().then(t=>{let o;try{o=JSON.parse(t)}catch(e){return alert('الملف مش JSON صالح')}
+ if(!o||!Array.isArray(o.tasks)||!Array.isArray(o.projects))return alert('الملف مش نسخة من البرنامج');
+ if(!confirm('استبدال البيانات الحالية بالنسخة دي؟'))return;
+ S={v:1,id:o.id||1,projects:o.projects,tasks:o.tasks,log:o.log||[]};save();render();alert('تم استرجاع النسخة')})}
+render();
+</script></body></html>
