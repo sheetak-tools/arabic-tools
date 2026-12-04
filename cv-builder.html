@@ -127,7 +127,7 @@ function delSk(i){delSkill(S,i);save();render()}
 function addLangUI(){const n=$('#langin').value,l=$('#lvl').value;try{addLang(S,n,l);$('#langin').value='';save();render()}catch(e){alert(e.message)}}
 function delLg(i){S.langs.splice(i,1);save();render()}
 function renderMeter(){const c=complete(S);
-  $('#meter').innerHTML='<div class="mini">اكتمال السيرة: <b>'+c.done+' من '+c.total+'</b> (<span dir=\"ltr\" style=\"unicode-bidi:isolate\">'+c.pct+'%</span>)
+  $('#meter').innerHTML='<div class="mini">اكتمال السيرة: <b>'+c.done+' من '+c.total+'</b> (<span dir="ltr" style="unicode-bidi:isolate">'+c.pct+'%</span>)'
    +(c.miss.length?' · ناقص: '+c.miss.join('، '):' · كاملة')+'</div>';}
 function renderForm(){
   const c=S;
