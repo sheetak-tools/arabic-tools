@@ -1,0 +1,197 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>اختباراتي</title>
+<style>
+*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;margin:0;background:#eef1f6;color:#1f2937}
+header{background:#1f2937;color:#fff;padding:10px 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header b{font-size:18px;white-space:nowrap}header .sp{flex:1}
+button{font:inherit;cursor:pointer;border:0;border-radius:7px;padding:8px 11px;background:#e2e8f0;color:#1f2937}
+button.p{background:#0f766e;color:#fff}button.g{background:#166534;color:#fff}button.r{background:#b91c1c;color:#fff}
+header button{background:#374151;color:#fff}header button.on{background:#fff;color:#1f2937}
+main{padding:14px;max-width:900px;margin:auto}
+.card{background:#fff;border-radius:10px;padding:12px;box-shadow:0 1px 3px #0002;margin-bottom:12px}
+h2{margin:0 0 8px;font-size:17px}h3{margin:0 0 6px;font-size:15px}
+input,select,textarea{font:inherit;padding:7px;border:1px solid #bbb;border-radius:6px;margin:2px;background:#fff}
+input[type=text],textarea{width:100%}textarea{min-height:60px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.q{border:1px solid #e5e7eb;border-radius:8px;padding:10px;margin-bottom:8px;background:#fbfcfe}
+.opt{display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid #dde3ea;border-radius:7px;margin:4px 0;background:#fff}
+.opt input{margin:0}.opt.on{border-color:#0f766e;background:#f0fdfa}
+.badge{display:inline-block;padding:3px 9px;border-radius:20px;font-size:12px;background:#e5e7eb}
+.ok{background:#dcfce7;color:#166534}.no{background:#fee2e2;color:#991b1b}
+.big{font-size:34px;font-weight:bold}
+.mut{color:#6b7280;font-size:13px}
+#clock{font-variant-numeric:tabular-nums;background:#111827;color:#fff;padding:4px 10px;border-radius:6px}
+table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e5e7eb;padding:7px 5px;text-align:right;font-size:14px}th{background:#f2f5f9}
+#print{display:none}
+@media print{
+ @page{size:A4;margin:14mm}html,body{background:#fff!important}body *{visibility:hidden}
+ #print,#print *{visibility:visible}#print{display:block;position:absolute;top:0;right:0;left:0;color:#000}
+ #print h2{margin:0 0 6px;font-size:20pt}#print ol{padding-inline-start:6mm}
+ #print li{margin-bottom:7mm;break-inside:avoid;page-break-inside:avoid}
+ #print .ch{display:flex;flex-wrap:wrap;gap:4mm;margin-top:2mm;font-size:11pt}
+ #print .ch span{min-width:45%}#print .cert{text-align:center;margin-top:40mm}
+ #print .cert .s{font-size:26pt;margin:8mm 0}#print table{width:100%;border-collapse:collapse;margin-top:6mm}
+ #print th,#print td{border:1px solid #999;padding:5px;text-align:right}
+}
+</style></head><body>
+<header><b>اختباراتي</b><nav id="nav"></nav><span class="sp"></span><button onclick="printCur()">طباعة / PDF</button></header>
+<main id="app"></main><div id="print"></div>
+<script>
+// منطق التصحيح والدرجات (يُختبر بشكل منفصل)
+const r2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+function pctOf(score, total) { return total > 0 ? r2(score / total * 100) : 0; }
+function gradeQuiz(quiz, answers) {
+  const qs = (quiz && quiz.questions) || [];
+  const perQ = qs.map(q => {
+    const chosen = answers && answers[q.id] != null && answers[q.id] !== '' ? answers[q.id] : null;
+    const correct = (q.choices || []).find(c => c.correct);
+    return { qid: q.id, chosen, correct: correct ? correct.id : null, ok: !!correct && chosen === correct.id };
+  });
+  const score = perQ.filter(x => x.ok).length;
+  const total = qs.length;
+  const pct = pctOf(score, total);
+  const pass = Number(quiz && quiz.pass) || 0;
+  return { score, total, pct, pass, passed: total > 0 && pct >= pass, perQ };
+}
+function fmtTime(sec) {
+  const s = Math.max(0, Math.round(sec));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffle(arr, rng) {
+  const a = arr.slice(), R = rng || Math.random;
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function validateQuiz(q) {
+  const errs = [];
+  if (!q || typeof q !== 'object' || Array.isArray(q)) return ['الاختبار مش صالح'];
+  if (!String(q.title || '').trim()) errs.push('الاختبار من غير عنوان');
+  const qs = Array.isArray(q.questions) ? q.questions : [];
+  if (!qs.length) errs.push('مفيش أسئلة في الاختبار');
+  qs.forEach((x, i) => {
+    const n = i + 1, cs = Array.isArray(x.choices) ? x.choices : [];
+    if (!String(x.text || '').trim()) errs.push('سؤال ' + n + ' من غير نص');
+    if (cs.length < 2) errs.push('سؤال ' + n + ' محتاج اختيارين على الأقل');
+    if (cs.filter(c => c.correct).length !== 1) errs.push('سؤال ' + n + ' لازم يكون فيه إجابة صح واحدة بس');
+    if (cs.some(c => !String(c.text || '').trim())) errs.push('سؤال ' + n + ' فيه اختيار فاضي');
+  });
+  return errs;
+}
+function normalizeQuiz(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  if (!Array.isArray(o.questions)) return null;
+  return {
+    id: 0, title: String(o.title || ''), desc: String(o.desc || ''),
+    pass: Number(o.pass) || 50, timeMin: Number(o.timeMin) || 0,
+    shuffleQ: !!o.shuffleQ, shuffleC: !!o.shuffleC, showAns: o.showAns !== false,
+    questions: o.questions.map(q => ({
+      id: 0, type: q.type === 'tf' ? 'tf' : 'mcq', text: String(q.text || ''),
+      choices: (Array.isArray(q.choices) ? q.choices : []).map(c => ({ id: 0, text: String(c.text || ''), correct: !!c.correct }))
+    }))
+  };
+}
+if (typeof module !== 'undefined') module.exports = { gradeQuiz, pctOf, fmtTime, shuffle, mulberry, validateQuiz, normalizeQuiz, r2 };
+
+const KEY='quiz_app_v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=()=>new Date().toISOString().slice(0,10);
+const dmy=d=>{const p=String(d).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:String(d)};
+const AB=['أ','ب','ج','د','هـ','و'];
+function seed(){return {v:1,id:20,quizzes:[{id:1,title:'اختبار تجريبي — أمان الكهرباء',desc:'٣ أسئلة للتجربة. عدّل فيهم أو امسح الاختبار واعمل واحد جديد.',pass:60,timeMin:0,shuffleQ:false,shuffleC:false,showAns:true,questions:[
+ {id:11,type:'mcq',text:'إيه أول حاجة تعملها قبل ما تلمس أي لوحة كهرباء؟',choices:[{id:111,text:'تفصل القاطع الرئيسي',correct:true},{id:112,text:'تلبس جوانتي وبس',correct:false},{id:113,text:'تتأكد إن مفيش حد شايفك',correct:false}]},
+ {id:12,type:'tf',text:'السلك الأرضي لونه أخضر أو أخضر وأصفر.',choices:[{id:121,text:'صح',correct:true},{id:122,text:'خطأ',correct:false}]},
+ {id:13,type:'mcq',text:'قاطع 32 أمبير مناسب لكابل 2مم؟',choices:[{id:131,text:'أيوه على طول',correct:false},{id:132,text:'لأ، الكابل مش هيستحمل',correct:true}]}
+ ]}],attempts:[]}}
+function load(){try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);if(o&&Array.isArray(o.quizzes))return o}}catch(e){}return seed()}
+let S=load();
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+let tab='list',cur=null,run=null,last=null,timer=null;
+const quiz=id=>S.quizzes.find(q=>q.id==id);
+const nid=()=>S.id++;
+function nav(){$('#nav').innerHTML=[['list','الاختبارات'],['hist','النتائج']].map(([k,v])=>`<button class="${k==tab?'on':''}" onclick="go('${k}')">${v}</button>`).join('')}
+function go(t){clearInterval(timer);timer=null;if(t==='take'&&!run)t='list';tab=t;render()}
+function render(){nav();$('#app').innerHTML=(V[tab]||V.list)()}
+const V={
+list(){const rows=S.quizzes.map(q=>{const n=q.questions.length;return `<div class="card"><div class="row"><h3 style="flex:1;margin:0">${esc(q.title)}</h3><span class="badge">${n} سؤال</span><span class="badge">نجاح ${q.pass}%</span>${q.timeMin?`<span class="badge">${q.timeMin} دقيقة</span>`:''}</div>
+<p class="mut">${esc(q.desc||'')}</p>
+<div class="row"><button class="p" onclick="startQuiz(${q.id})">ابدأ الاختبار</button><button onclick="editQuiz(${q.id})">تعديل</button><button onclick="printSheet(${q.id})">ورقة الأسئلة</button><button class="r" onclick="delQuiz(${q.id})">حذف</button></div></div>`}).join('');
+ return `<div class="row" style="margin-bottom:10px"><button class="g" onclick="newQuiz()">+ اختبار جديد</button><button onclick="expJSON()">نسخة احتياطية</button><label class="row"><input type="file" accept=".json" onchange="impJSON(this)" style="max-width:230px"></label></div>${rows||'<div class="card">مفيش اختبارات لسه. اضغط "+ اختبار جديد".</div>'}`},
+edit(){const q=quiz(cur);if(!q)return V.list();
+ const qs=q.questions.map((x,i)=>`<div class="q"><div class="row"><b style="flex:1">سؤال ${i+1}</b><button onclick="mvQ(${x.id},-1)">▲</button><button onclick="mvQ(${x.id},1)">▼</button><button class="r" onclick="delQ(${x.id})">حذف</button></div>
+ <input type="text" value="${esc(x.text)}" placeholder="نص السؤال" oninput="qText(${x.id},this.value)">
+ <div class="mut">الاختيارات (علّم على الصح):</div>
+ ${x.choices.map(c=>`<div class="row"><input type="radio" name="c${x.id}" ${c.correct?'checked':''} onchange="setCorrect(${x.id},${c.id})"><input type="text" style="flex:1" value="${esc(c.text)}" oninput="chText(${x.id},${c.id},this.value)"><button class="r" onclick="delCh(${x.id},${c.id})">✕</button></div>`).join('')}
+ ${x.type==='tf'?'':`<button onclick="addCh(${x.id})">+ اختيار</button>`}</div>`).join('');
+ return `<div class="card"><h3>إعدادات الاختبار</h3>
+ <label>العنوان</label><input type="text" value="${esc(q.title)}" oninput="qSet('title',this.value)">
+ <label>وصف قصير</label><textarea oninput="qSet('desc',this.value)">${esc(q.desc||'')}</textarea>
+ <div class="row"><label>نسبة النجاح % <input type="number" min="0" max="100" style="width:80px" value="${q.pass}" onchange="qSet('pass',+this.value)"></label>
+ <label>مدة بالدقايق (٠ = بدون مؤقت) <input type="number" min="0" style="width:80px" value="${q.timeMin}" onchange="qSet('timeMin',+this.value)"></label></div>
+ <div class="row"><label><input type="checkbox" ${q.shuffleQ?'checked':''} onchange="qSet('shuffleQ',this.checked)"> ترتيب الأسئلة عشوائي</label>
+ <label><input type="checkbox" ${q.shuffleC?'checked':''} onchange="qSet('shuffleC',this.checked)"> ترتيب الاختيارات عشوائي</label>
+ <label><input type="checkbox" ${q.showAns?'checked':''} onchange="qSet('showAns',this.checked)"> وضّح الإجابات بعد التسليم</label></div>
+ <div class="row" style="margin-top:8px"><button class="p" onclick="go('list')">خلصت</button><button onclick="startQuiz(${q.id})">جرّبه</button></div></div>
+ <div class="card"><div class="row" style="margin-bottom:8px"><h3 style="flex:1;margin:0">الأسئلة (${q.questions.length})</h3><button class="g" onclick="addQ('mcq')">+ اختيار من متعدد</button><button class="g" onclick="addQ('tf')">+ صح / خطأ</button></div>${qs||'<div class="mut">مفيش أسئلة. زوّد سؤال.</div>'}</div>`},
+take(){const q=quiz(run.qid),a=Object.keys(run.answers).length;
+ const body=run.order.map((qid,i)=>{const x=q.questions.find(y=>y.id==qid);const opts=(run.choices[qid]||x.choices.map(c=>c.id)).map(cid=>{const c=x.choices.find(z=>z.id==cid);return `<label class="opt ${run.answers[x.id]===c.id?'on':''}"><input type="radio" name="q${x.id}" ${run.answers[x.id]===c.id?'checked':''} onchange="pick(${x.id},${c.id})"><span>${esc(c.text)}</span></label>`}).join('');
+  return `<div class="q"><div class="row"><b style="flex:1">${i+1}. ${esc(x.text)}</b></div>${opts}</div>`}).join('');
+ return `<div class="card"><div class="row"><h3 style="flex:1;margin:0">${esc(q.title)}</h3>${run.left!=null?`<span id="clock">${fmtTime(run.left)}</span>`:''}<span class="badge">جاوبت ${a} من ${run.order.length}</span></div></div>
+ <div class="card">${body}</div><div class="card"><button class="p" onclick="submitQuiz(false)">سلّم الاختبار</button> <button onclick="go('list')">إلغاء</button></div>`},
+result(){if(!last)return V.list();const q=quiz(last.qid)||{title:''};
+ const rev=q.showAns===false?'':`<div class="card"><h3>الإجابات</h3>${q.questions.map((x,i)=>{const r=last.perQ.find(p=>p.qid==x.id);const c1=x.choices.find(c=>c.id==r.chosen),c2=x.choices.find(c=>c.id==r.correct);return `<div class="q"><div class="row"><b style="flex:1">${i+1}. ${esc(x.text)}</b><span class="badge ${r.ok?'ok':'no'}">${r.ok?'صح':'غلط'}</span></div><div class="mut">إجابتك: ${c1?esc(c1.text):'مفيش'}</div>${r.ok?'':`<div class="mut">الصح: ${c2?esc(c2.text):'—'}</div>`}</div>`}).join('')}</div>`;
+ return `<div class="card" style="text-align:center"><h2>${esc(q.title)}</h2><div class="big"><span dir="ltr" style="unicode-bidi:isolate">${last.score} / ${last.total}</span></div><div class="mut"><span dir="ltr" style="unicode-bidi:isolate">${last.pct}%</span></div><div style="margin:10px 0"><span class="badge ${last.passed?'ok':'no'}">${last.passed?'ناجح':'راسب'} — النجاح من <span dir="ltr" style="unicode-bidi:isolate">${last.pass}%</span></span></div>
+ <div class="row" style="justify-content:center"><button class="p" onclick="startQuiz(${last.qid})">إعادة</button><button onclick="printResult()">طباعة النتيجة</button><button onclick="go('hist')">كل النتائج</button></div></div>${rev}`},
+hist(){const rows=S.attempts.slice().reverse().map(a=>{const q=quiz(a.qid);return `<tr><td>${esc(q?q.title:'—')}</td><td>${dmy(a.date)}</td><td><span dir="ltr" style="unicode-bidi:isolate">${a.score}/${a.total}</span></td><td><span dir="ltr" style="unicode-bidi:isolate">${a.pct}%</span></td><td><span class="badge ${a.passed?'ok':'no'}">${a.passed?'ناجح':'راسب'}</span></td><td><button class="r" onclick="delAtt(${a.id})">حذف</button></td></tr>`}).join('');
+ return `<div class="card"><h3>النتائج (${S.attempts.length})</h3>${S.attempts.length?`<table><tr><th>الاختبار</th><th>التاريخ</th><th>الدرجة</th><th>%</th><th>الحالة</th><th></th></tr>${rows}</table>`:'<div class="mut">مفيش نتائج لسه.</div>'}</div>`}
+};
+function newQuiz(){const q={id:nid(),title:'اختبار جديد',desc:'',pass:60,timeMin:0,shuffleQ:false,shuffleC:false,showAns:true,questions:[]};S.quizzes.push(q);save();cur=q.id;tab='edit';render()}
+function editQuiz(id){cur=id;tab='edit';render()}
+function delQuiz(id){if(!confirm('حذف الاختبار وكل أسئلته؟'))return;S.quizzes=S.quizzes.filter(q=>q.id!=id);save();tab='list';render()}
+function qSet(k,v){const q=quiz(cur);if(!q)return;q[k]=v;save()}
+function qText(qid,v){const q=quiz(cur);q.questions.find(x=>x.id==qid).text=v;save()}
+function addQ(type){const q=quiz(cur);if(!q)return;const id=nid();q.questions.push(type==='tf'?{id:id,type:'tf',text:'',choices:[{id:nid(),text:'صح',correct:true},{id:nid(),text:'خطأ',correct:false}]}:{id:id,type:'mcq',text:'',choices:[{id:nid(),text:'',correct:true},{id:nid(),text:'',correct:false}]});save();render()}
+function delQ(qid){const q=quiz(cur);q.questions=q.questions.filter(x=>x.id!=qid);save();render()}
+function mvQ(qid,d){const q=quiz(cur),i=q.questions.findIndex(x=>x.id==qid),j=i+d;if(i<0||j<0||j>=q.questions.length)return;[q.questions[i],q.questions[j]]=[q.questions[j],q.questions[i]];save();render()}
+function addCh(qid){const q=quiz(cur),x=q.questions.find(y=>y.id==qid);x.choices.push({id:nid(),text:'',correct:false});save();render()}
+function delCh(qid,cid){const q=quiz(cur),x=q.questions.find(y=>y.id==qid);if(x.choices.length<=2)return alert('لازم اختيارين على الأقل');x.choices=x.choices.filter(c=>c.id!=cid);if(!x.choices.some(c=>c.correct))x.choices[0].correct=true;save();render()}
+function chText(qid,cid,v){const q=quiz(cur),x=q.questions.find(y=>y.id==qid);x.choices.find(c=>c.id==cid).text=v;save()}
+function setCorrect(qid,cid){const q=quiz(cur),x=q.questions.find(y=>y.id==qid);x.choices.forEach(c=>c.correct=(c.id==cid));save();render()}
+function startQuiz(id){const q=quiz(id);if(!q)return;const errs=validateQuiz(q);if(errs.length)return alert('لازم تصلّح الأول:\n'+errs.join('\n'));
+ const order=q.shuffleQ?shuffle(q.questions.map(x=>x.id)):q.questions.map(x=>x.id);
+ const choices={};q.questions.forEach(x=>{choices[x.id]=q.shuffleC?shuffle(x.choices.map(c=>c.id)):x.choices.map(c=>c.id)});
+ run={qid:q.id,order:order,choices:choices,answers:{},left:q.timeMin>0?q.timeMin*60:null};last=null;tab='take';render();
+ clearInterval(timer);timer=null;
+ if(run.left!=null)timer=setInterval(()=>{if(!run){clearInterval(timer);return}run.left--;const el=$('#clock');if(el)el.textContent=fmtTime(run.left);if(run.left<=0){clearInterval(timer);timer=null;submitQuiz(true)}},1000)}
+function pick(qid,cid){if(!run)return;run.answers[qid]=cid;render()}
+function submitQuiz(auto){if(!run)return;const q=quiz(run.qid);
+ if(!auto){const miss=run.order.length-Object.keys(run.answers).length;if(miss>0&&!confirm('فيه '+miss+' سؤال من غير إجابة. تسلّم برضه؟'))return}
+ const g=gradeQuiz(q,run.answers);
+ const at={id:nid(),qid:q.id,date:today(),score:g.score,total:g.total,pct:g.pct,pass:g.pass,passed:g.passed,answers:Object.assign({},run.answers),perQ:g.perQ};
+ S.attempts.push(at);save();last=at;run=null;clearInterval(timer);timer=null;tab='result';render()}
+function delAtt(id){if(!confirm('حذف النتيجة؟'))return;S.attempts=S.attempts.filter(a=>a.id!=id);save();render()}
+function printCur(){if(tab==='result')return printResult();const id=cur||(S.quizzes[0]&&S.quizzes[0].id);if(id)printSheet(id);else alert('مفيش اختبار')}
+function printSheet(id){const q=quiz(id);if(!q)return;const errs=validateQuiz(q);
+ $('#print').innerHTML=`<h2>${esc(q.title)}</h2>${q.desc?`<p>${esc(q.desc)}</p>`:''}<p>الاسم: ______________________________ التاريخ: ${dmy(today())}</p>
+ <ol>${q.questions.map(x=>`<li>${esc(x.text)}<div class="ch">${x.choices.map((c,i)=>`<span>${AB[i]||'-'}) ${esc(c.text)}</span>`).join('')}</div></li>`).join('')}</ol>`+(errs.length?`<p style="color:#b91c1c">تنبيه: ${esc(errs[0])}</p>`:'');
+ setTimeout(()=>window.print(),120)}
+function printResult(){if(!last)return alert('مفيش نتيجة للطباعة');const q=quiz(last.qid)||{title:''};
+ $('#print').innerHTML=`<div class="cert"><h2>شهادة نتيجة</h2><p>${esc(q.title)}</p><div class="s"><span dir="ltr" style="unicode-bidi:isolate">${last.score} / ${last.total} — ${last.pct}%</span></div>
+ <p>${last.passed?'ناجح':'راسب'} (النجاح من <span dir="ltr" style="unicode-bidi:isolate">${last.pass}%</span>)</p><p>التاريخ: ${dmy(last.date)}</p><p style="margin-top:18mm">الاسم والتوقيع: ______________________________</p></div>`;
+ setTimeout(()=>window.print(),120)}
+function expJSON(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({quizzes:S.quizzes,attempts:S.attempts})],{type:'application/json'}));a.download='quiz-backup-'+today()+'.json';a.click()}
+function impJSON(el){const f=el.files[0];if(!f)return;f.text().then(t=>{let o;try{o=JSON.parse(t.replace(/^\ufeff/,''))}catch(e){return alert('الملف مش JSON سليم')}
+ const list=Array.isArray(o.quizzes)?o.quizzes:[o];const ok=[];
+ list.forEach(x=>{const n=normalizeQuiz(x);if(!n)return;n.id=nid();n.questions.forEach(q=>{q.id=nid();q.choices.forEach(c=>{c.id=nid()})});ok.push(n)});
+ if(!ok.length)return alert('مفيش اختبارات مفهومة في الملف');
+ if(!confirm('هيتضاف '+ok.length+' اختبار. نكمل؟'))return;S.quizzes=S.quizzes.concat(ok);save();render();alert('تم')})}
+render();
+</script></body></html>
