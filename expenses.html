@@ -17,7 +17,7 @@ button.a{background:#0f766e;color:#fff;border:0;cursor:pointer}button.r{backgrou
 .cat .bar i{background:#5eead4}
 table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e5e7eb;padding:7px;text-align:right}th{background:#ecfdf5}
 .f{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.muted{color:#64748b;font-size:13px}.nw{white-space:nowrap}
+.muted{color:#64748b;font-size:13px}.nw{white-space:nowrap;font-weight:600}
 #print{display:none}
 @media (max-width:520px){main{padding:10px}header{padding:8px 10px}main input:not([type=checkbox]),main select{width:100%!important}main .card{overflow-x:auto}table{font-size:11.5px}th,td{padding:4px 3px}td button{padding:5px 6px;font-size:11.5px;margin:1px}}
 @media print{@page{size:A4;margin:12mm}html,body{background:#fff!important}body *{visibility:hidden}#print,#print *{visibility:visible}#print{display:block;position:absolute;top:0;right:0;left:0}#print h2{margin:0 0 4px}#print table{width:100%;border-collapse:collapse}#print th,#print td{border-bottom:1px solid #ccc;padding:6px;text-align:right}#print th{background:#f2f4f8}#print .sum{margin:10px 0;font-size:14px}
@@ -89,7 +89,7 @@ const V={
 home(){const t=monthTotal(S,M),b=budgetState(S,M),c=compare(S,M),cats=byCat(S,M),mx=cats.length?cats[0].v:1;
  return `<div class="card"><div class="months"><button onclick="shift(-1)">‹ السابق</button><span>${monthName(M)}</span><button onclick="shift(1)">التالي ›</button></div>
  <div class="total">${money(t)}</div>
- <div class="muted" style="text-align:center">${monthItems(S,M).length} عملية · متوسط اليوم ${money(daily(S,M))}</div>
+ <div class="muted" style="text-align:center">${monthItems(S,M).length} عملية · متوسط اليوم اللي فيه صرف ${money(daily(S,M))} (${new Set(monthItems(S,M).map(i=>i.date)).size} أيام)</div>
  ${b.b?`<div style="margin-top:10px"><div class="row" style="display:flex;justify-content:space-between;font-size:14px"><span>الميزانية ${money(b.b)}</span><span>${b.pct}%</span></div><div class="bar"><i class="${b.over?'over':b.warn?'warn':''}" style="width:${Math.min(100,b.pct)}%"></i></div><div class="muted">${b.over?`تجاوزت الميزانية بـ ${money(Math.abs(b.left))}`:`فاضل ${money(b.left)}`}</div></div>`:`<div class="muted" style="margin-top:8px">مفيش ميزانية محددة — تقدر تحددها من الإعدادات</div>`}
  ${c.pct!==null?`<div class="muted" style="margin-top:8px">مقارنة بالشهر اللي فات: ${c.diff>0?'+':''}${money(c.diff)} (${c.pct>0?'+':''}${c.pct}%)</div>`:''}
  </div>
