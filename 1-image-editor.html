@@ -1,0 +1,188 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>محرر الصور</title>
+<style>
+*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;margin:0;background:#f4f6fb;color:#1f2937}
+header{background:#7c2d12;color:#fff;padding:10px 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header b{font-size:18px;white-space:nowrap}
+header .sp{flex:1}
+button{font:inherit;cursor:pointer;border:0;border-radius:7px;padding:8px 11px;background:#e2e8f0;color:#1f2937}
+button.p{background:#0f766e;color:#fff}button.g{background:#166534;color:#fff}button.r{background:#b91c1c;color:#fff}
+header button,header label.file{background:#9a3412;color:#fff}
+header label.file{padding:8px 11px;border-radius:7px;cursor:pointer}
+header label.file input{display:none}
+main{padding:14px;max-width:1180px;margin:auto}
+.cols{display:grid;grid-template-columns:1fr 340px;gap:14px;align-items:start}
+.card{background:#fff;border-radius:10px;padding:12px;box-shadow:0 1px 3px #0002;margin-bottom:10px}
+.stage{background:#fff;border-radius:10px;padding:12px;box-shadow:0 1px 3px #0002;text-align:center;min-height:320px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#cv{max-width:100%;max-height:48vh;border-radius:8px;background:#fff;box-shadow:0 0 0 1px #e5e7eb inset}
+.drop{border:2px dashed #cbd5e1;border-radius:12px;padding:40px 20px;color:#64748b;cursor:pointer}
+h3{margin:0 0 8px;font-size:15px}
+label.f{display:block;font-size:13px;color:#475569;margin:8px 0 4px}
+input.f,select.f{width:100%;font:inherit;padding:7px;border:1px solid #cbd5e1;border-radius:7px}
+input[type=range]{width:100%}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mini{font-size:12.5px;color:#64748b}
+.big{font-size:15px;font-weight:bold}
+.hide{display:none!important}
+@media (max-width:820px){.cols{grid-template-columns:1fr}main{padding:10px}#cv{max-height:45vh}}
+</style></head><body>
+<header>
+  <b>محرر الصور</b><span class="sp"></span>
+  <label class="file">افتح صورة<input type="file" accept="image/*" onchange="openFile(this)"></label>
+  <button class="g" onclick="saveImg()">حفظ الصورة</button>
+  <button onclick="hardReset()">إعادة ضبط</button>
+</header>
+<main>
+ <div class="cols">
+  <div class="stage" id="stage">
+    <canvas id="cv" class="hide"></canvas>
+    <div class="drop" id="drop" onclick="document.querySelector('input[type=file]').click()">
+      <div class="big">اسحب صورة هنا أو دوس لاختيار صورة</div>
+      <div class="mini">الصورة مش بتطلع من جهازك — كل التعديل في المتصفح</div>
+    </div>
+  </div>
+  <div>
+   <div class="card" id="info"></div>
+   <div class="card" id="size"></div>
+   <div class="card" id="crop"></div>
+   <div class="card" id="look"></div>
+   <div class="card" id="out"></div>
+  </div>
+ </div>
+</main>
+<script>
+const FMTS=[{k:'image/jpeg',n:'JPEG',ext:'jpg'},{k:'image/png',n:'PNG',ext:'png'},{k:'image/webp',n:'WebP',ext:'webp'}];
+const MAXSIDE=6000;
+function clampInt(v,min,max){v=Math.round(Number(v));if(!isFinite(v))v=min;return Math.max(min,Math.min(max,v))}
+function cropRect(r,iw,ih){const x=clampInt(r.x,0,iw-1),y=clampInt(r.y,0,ih-1);
+  const w=clampInt(r.w,1,iw-x),h=clampInt(r.h,1,ih-y);return {x,y,w,h}}
+function fitBox(iw,ih,maxW,maxH){const k=Math.min(maxW/iw,maxH/ih,1);
+  return {w:Math.max(1,Math.round(iw*k)),h:Math.max(1,Math.round(ih*k))}}
+function lockRatio(w,h,ow,oh,changed){const r=ow/oh;
+  if(changed==='h')return {w:Math.max(1,Math.round(h*r)),h:Math.round(h)};
+  return {w:Math.round(w),h:Math.max(1,Math.round(w/r))}}
+function outName(name,fmt){const base=String(name||'صورة').replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]/g,'-').trim()||'صورة';
+  const f=FMTS.find(x=>x.k===fmt)||FMTS[0];return base+'-معدلة.'+f.ext}
+function sizeText(bytes){const b=Number(bytes)||0;
+  if(b<1024)return b+' بايت';
+  if(b<1024*1024)return (b/1024).toFixed(1)+' ك.ب';
+  return (b/1048576).toFixed(2)+' م.ب'}
+function qualityOk(q){const n=Math.round(Number(q));return isFinite(n)?Math.max(10,Math.min(100,n)):85}
+function dims(w,h,maxSide){const m=maxSide||MAXSIDE;let k=1;
+  if(w>m||h>m)k=Math.min(m/w,m/h);
+  return {w:Math.max(1,Math.round(w*k)),h:Math.max(1,Math.round(h*k))}}
+function wmPos(pos,W,H,tw,th,pad){const p=pad||24;
+  const map={tl:{x:p,y:p},tr:{x:W-tw-p,y:p},bl:{x:p,y:H-th-p},br:{x:W-tw-p,y:H-th-p},c:{x:(W-tw)/2,y:(H-th)/2}};
+  return map[pos]||map.br}
+function reset(){return {crop:null,w:0,h:0,rot:0,flipH:false,flipV:false,bright:100,contrast:100,sat:100,fmt:'image/jpeg',q:85,wm:{text:'',pos:'br',alpha:70}}}
+
+const $=q=>document.querySelector(q);
+let S=reset(), src=null, name='', origBytes=0, outBytes=null;
+function hardReset(){if(!src)return;const d=dims(src.naturalWidth,src.naturalHeight);
+  S=reset();S.w=d.w;S.h=d.h;renderAll()}
+function openFile(el){const f=el.files&&el.files[0];if(!f)return;
+  if(!/^image\//.test(f.type))return alert('الملف مش صورة');
+  origBytes=f.size;name=f.name;const r=new FileReader();
+  r.onload=()=>{const im=new Image();im.onload=()=>{src=im;
+    const d=dims(im.naturalWidth,im.naturalHeight);
+    S=reset();S.w=d.w;S.h=d.h;renderAll()};im.onerror=()=>alert('الصورة مش مقروءة');im.src=r.result};
+  r.readAsDataURL(f)}
+function renderAll(){const has=!!src;
+  $('#cv').classList.toggle('hide',!has);$('#drop').classList.toggle('hide',has);
+  renderInfo();renderSize();renderCrop();renderLook();renderOut();draw();estimate()}
+function renderInfo(){
+  $('#info').innerHTML='<h3>الصورة</h3>'
+   +'<div class="mini">'+(name?('الاسم: <span dir="ltr" style="unicode-bidi:isolate">'+name+'</span>'):'مفيش صورة')+'</div>'
+   +'<div class="mini">المقاس الأصلي: '+(src?src.naturalWidth+' × '+src.naturalHeight:'—')+'</div>'
+   +'<div class="mini">المقاس الحالي: '+(src?S.w+' × '+S.h:'—')+'</div>'
+   +(origBytes?'<div class="mini">حجم الملف الأصلي: '+sizeText(origBytes)+'</div>':'')}
+function renderSize(){
+  $('#size').innerHTML='<h3>الحجم</h3>'
+   +'<div class="two"><div><label class="f">العرض</label><input class="f" id="sw" type="number" min="1" max="6000" value="'+S.w+'" oninput="setW(this.value)"></div>'
+   +'<div><label class="f">الطول</label><input class="f" id="sh" type="number" min="1" max="6000" value="'+S.h+'" oninput="setH(this.value)"></div></div>'
+   +'<div class="row" style="margin-top:8px"><label class="mini"><input type="checkbox" id="lock" checked> قفل النسبة</label></div>'
+   +'<div class="row" style="margin-top:6px">'+[25,50,75,100].map(p=>'<button onclick="pct('+p+')">'+p+'%</button>').join('')+'</div>'
+   +'<div class="mini" style="margin-top:6px">أقصى ضلع مسموح 6000 بكسل</div>'}
+function setW(v){const w=clampInt(v,1,MAXSIDE);
+  if($('#lock').checked&&src)S.h=lockRatio(w,0,src.naturalWidth,src.naturalHeight,'w').h;
+  S.w=w;S.h=Math.min(S.h,MAXSIDE);S.crop=null;renderAll()}
+function setH(v){const h=clampInt(v,1,MAXSIDE);
+  if($('#lock').checked&&src)S.w=lockRatio(0,h,src.naturalWidth,src.naturalHeight,'h').w;
+  S.h=h;S.w=Math.min(S.w,MAXSIDE);S.crop=null;renderAll()}
+function pct(p){if(!src)return;const d=dims(src.naturalWidth,src.naturalHeight);
+  S.w=Math.max(1,Math.round(d.w*p/100));S.h=Math.max(1,Math.round(d.h*p/100));S.crop=null;renderAll()}
+function renderCrop(){
+  const c=S.crop||{x:0,y:0,w:src?src.naturalWidth:0,h:src?src.naturalHeight:0};
+  $('#crop').innerHTML='<h3>القص</h3>'
+   +'<div class="two"><div><label class="f">من الشمال (x)</label><input class="f" id="cx" type="number" value="'+c.x+'" oninput="setCrop()"></div>'
+   +'<div><label class="f">من فوق (y)</label><input class="f" id="cy" type="number" value="'+c.y+'" oninput="setCrop()"></div></div>'
+   +'<div class="two"><div><label class="f">العرض</label><input class="f" id="cw" type="number" value="'+c.w+'" oninput="setCrop()"></div>'
+   +'<div><label class="f">الطول</label><input class="f" id="ch" type="number" value="'+c.h+'" oninput="setCrop()"></div></div>'
+   +'<div class="row" style="margin-top:8px"><button onclick="applyCrop()">قصّ على المقاس ده</button>'
+   +'<button class="r" onclick="clearCrop()">إلغاء القص</button></div>'
+   +'<div class="mini" style="margin-top:6px">'+(S.crop?'القص مفعّل: '+S.crop.w+' × '+S.crop.h:'القص مش مفعّل (الصورة كاملة)')+'</div>'}
+function setCrop(){if(!src)return;
+  S.crop=cropRect({x:$('#cx').value,y:$('#cy').value,w:$('#cw').value,h:$('#ch').value},src.naturalWidth,src.naturalHeight);
+  draw();estimate()}
+function applyCrop(){if(!src)return;setCrop();if(!S.crop)return;
+  const c=S.crop;const d=dims(c.w,c.h);
+  const t=document.createElement('canvas');t.width=c.w;t.height=c.h;
+  t.getContext('2d').drawImage(src,c.x,c.y,c.w,c.h,0,0,c.w,c.h);
+  const im=new Image();im.onload=()=>{src=im;S.crop=null;S.w=d.w;S.h=d.h;renderAll()};
+  im.src=t.toDataURL('image/png')}
+function clearCrop(){if(!src)return;S.crop=null;renderAll()}
+function renderLook(){
+  $('#look').innerHTML='<h3>تدوير وتحسين</h3>'
+   +'<div class="row"><button onclick="rot(-90)">↺ 90°</button><button onclick="rot(90)">↻ 90°</button>'
+   +'<button onclick="flip(\'h\')">قلب أفقي</button><button onclick="flip(\'v\')">قلب رأسي</button></div>'
+   +'<label class="f">سطوع: '+S.bright+'%</label><input type="range" min="20" max="180" value="'+S.bright+'" oninput="S.bright=+this.value;renderLook();draw();estimate()">'
+   +'<label class="f">تباين: '+S.contrast+'%</label><input type="range" min="20" max="180" value="'+S.contrast+'" oninput="S.contrast=+this.value;renderLook();draw();estimate()">'
+   +'<label class="f">تشبع: '+S.sat+'%</label><input type="range" min="0" max="200" value="'+S.sat+'" oninput="S.sat=+this.value;renderLook();draw();estimate()">'
+   +'<div class="row" style="margin-top:6px"><button onclick="S.bright=100;S.contrast=100;S.sat=100;renderLook();draw();estimate()">الأصلي</button></div>'}
+function rot(d){S.rot=((S.rot+d)%360+360)%360;const t=S.w;S.w=S.h;S.h=t;renderAll()}
+function flip(k){if(k==='h')S.flipH=!S.flipH;else S.flipV=!S.flipV;draw();estimate()}
+function renderOut(){
+  $('#out').innerHTML='<h3>الصيغة والحجم</h3>'
+   +'<label class="f">الصيغة</label><select class="f" onchange="S.fmt=this.value;renderOut();estimate()">'
+   +FMTS.map(f=>'<option value="'+f.k+'"'+(S.fmt===f.k?' selected':'')+'>'+f.n+'</option>').join('')+'</select>'
+   +'<label class="f">الجودة: '+S.q+'%</label><input type="range" min="10" max="100" value="'+S.q+'" oninput="S.q=+this.value;renderOut();estimate()">'
+   +'<div class="mini" id="osz">الحجم المتوقع: —</div>'
+   +'<label class="f">علامة مائية (اختياري)</label>'
+   +'<input class="f" id="wm" value="'+String(S.wm.text).replace(/"/g,'&quot;')+'" placeholder="نص العلامة" oninput="S.wm.text=this.value;draw()">'
+   +'<div class="two" style="margin-top:6px"><select class="f" onchange="S.wm.pos=this.value;draw()">'
+   +[['br','تحت يمين'],['bl','تحت شمال'],['tr','فوق يمين'],['tl','فوق شمال'],['c','النص']].map(o=>'<option value="'+o[0]+'"'+(S.wm.pos===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'
+   +'<input class="f" type="range" min="10" max="100" value="'+S.wm.alpha+'" oninput="S.wm.alpha=+this.value;draw()"></div>'
+   +'<div class="row" style="margin-top:8px"><button class="g" onclick="saveImg()">حفظ الصورة</button></div>'}
+function draw(){const cv=$('#cv');if(!src)return;
+  cv.width=S.w;cv.height=S.h;const ctx=cv.getContext('2d');
+  const c=S.crop||{x:0,y:0,w:src.naturalWidth,h:src.naturalHeight};
+  const rotdeg=((S.rot%360)+360)%360, swap=(rotdeg===90||rotdeg===270);
+  ctx.clearRect(0,0,S.w,S.h);
+  ctx.save();
+  ctx.filter='brightness('+S.bright+'%) contrast('+S.contrast+'%) saturate('+S.sat+'%)';
+  ctx.translate(S.w/2,S.h/2);ctx.rotate(rotdeg*Math.PI/180);
+  ctx.scale(S.flipH?-1:1,S.flipV?-1:1);
+  const dw=swap?S.h:S.w, dh=swap?S.w:S.h;
+  ctx.drawImage(src,c.x,c.y,c.w,c.h,-dw/2,-dh/2,dw,dh);
+  ctx.restore();
+  const t=String(S.wm.text||'').trim();
+  if(t){const fs=Math.max(12,Math.round(Math.min(S.w,S.h)/16));
+    ctx.save();ctx.font='bold '+fs+'px Tahoma, Arial';ctx.textBaseline='top';
+    ctx.globalAlpha=Math.max(0.1,Math.min(1,S.wm.alpha/100));
+    const m=ctx.measureText(t);const p=wmPos(S.wm.pos,S.w,S.h,m.width,fs);
+    ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillText(t,p.x+2,p.y+2);
+    ctx.fillStyle='#fff';ctx.fillText(t,p.x,p.y);ctx.restore()}
+}
+let estT=null;
+function estimate(){clearTimeout(estT);estT=setTimeout(()=>{
+  const cv=$('#cv');if(!src)return;
+  cv.toBlob(b=>{if(!b)return;outBytes=b.size;const el=$('#osz');if(el){
+    el.innerHTML='الحجم المتوقع: '+sizeText(b.size)
+     +(origBytes?' · الأصلي: '+sizeText(origBytes)+' · '+(b.size<origBytes?('أصغر بـ '+Math.round((1-b.size/origBytes)*100)+'%'):('أكبر بـ '+Math.round((b.size/origBytes-1)*100)+'%')):'');
+  }},S.fmt,qualityOk(S.q)/100)},350)}
+function saveImg(){const cv=$('#cv');if(!src)return alert('افتح صورة الأول');
+  cv.toBlob(b=>{if(!b)return alert('مش قادر أحفظ بالصيغة دي، جرّب PNG');
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);
+    a.download=outName(name,S.fmt);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},S.fmt,qualityOk(S.q)/100)}
+renderAll();
+</script></body></html>
