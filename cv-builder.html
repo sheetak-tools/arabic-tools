@@ -1,0 +1,199 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>سيرتي</title>
+<style>
+*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;margin:0;background:#eef1f6;color:#1f2937}
+header{background:#1f2937;color:#fff;padding:10px 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header b{font-size:18px;white-space:nowrap}header .sp{flex:1}
+button{font:inherit;cursor:pointer;border:0;border-radius:7px;padding:8px 11px;background:#e2e8f0;color:#1f2937}
+button.p{background:#0f766e;color:#fff}button.g{background:#166534;color:#fff}button.r{background:#b91c1c;color:#fff}
+header button,header label.file,header select{background:#374151;color:#fff}
+header label.file{padding:8px 11px;border-radius:7px;cursor:pointer}header label.file input{display:none}
+main{padding:14px;max-width:1240px;margin:auto}
+.cols{display:grid;grid-template-columns:360px 1fr;gap:14px;align-items:start}
+.card{background:#fff;border-radius:10px;padding:12px;box-shadow:0 1px 3px #0002;margin-bottom:10px}
+h3{margin:0 0 8px;font-size:15px}
+label.f{display:block;font-size:13px;color:#475569;margin:8px 0 4px}
+input.f,textarea.f,select.f{width:100%;font:inherit;padding:7px;border:1px solid #cbd5e1;border-radius:7px}
+textarea.f{resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mini{font-size:12.5px;color:#64748b}
+.item{border:1px solid #e5e7eb;border-radius:8px;padding:8px;margin-bottom:8px;background:#fafafa}
+.item .hd{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:bold;margin-bottom:6px}
+.item .hd button{padding:2px 6px;font-size:12px;background:#e5e7eb}
+.chip{display:inline-flex;gap:6px;align-items:center;background:#e0f2fe;border-radius:20px;padding:4px 10px;margin:3px;font-size:13px}
+.chip button{background:transparent;color:#0369a1;padding:0;font-size:14px}
+/* الورقة A4 */
+.paperwrap{position:sticky;top:10px}
+.paper{background:#fff;width:210mm;min-height:297mm;margin:0 auto;box-shadow:0 4px 18px #0002;padding:16mm 14mm;font-size:11pt;line-height:1.65;color:#111827}
+.paper h1{margin:0;font-size:24pt;line-height:1.2}
+.paper .role{font-size:13pt;color:#374151;margin-top:2mm}
+.paper .contact{font-size:9.5pt;color:#4b5563;margin-top:3mm;display:flex;flex-wrap:wrap;gap:3mm}
+.paper h2{font-size:12.5pt;margin:6mm 0 2mm;padding-bottom:1mm;border-bottom:1.2pt solid #111827}
+.paper .job{margin-bottom:3.5mm;break-inside:avoid;page-break-inside:avoid}
+.paper .job .top{display:flex;justify-content:space-between;gap:4mm;font-weight:bold;font-size:11pt}
+.paper .job .co{color:#374151;font-size:10pt}
+.paper ul{margin:1.5mm 0 0;padding-inline-start:5mm}
+.paper li{margin-bottom:1mm}
+.paper .skills{display:flex;flex-wrap:wrap;gap:2mm}
+.paper .sk{background:#f3f4f6;border-radius:4px;padding:1mm 2.5mm;font-size:10pt}
+.paper .two-col{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+.paper.modern h1{color:#0f766e}.paper.modern h2{color:#0f766e;border-color:#0f766e}
+.paper.modern .role{color:#0f766e}
+@media print{
+ @page{size:A4;margin:0}
+ body{background:#fff!important}
+ header,main>.cols>.formcol,.hintbar{display:none!important}
+ main{padding:0!important;max-width:none!important}
+ .cols{display:block!important}
+ .paperwrap{position:static!important}
+ .paper{width:210mm;min-height:0;box-shadow:none!important;margin:0;padding:14mm}
+ .paper h2{break-after:avoid;page-break-after:avoid}
+}
+@media (max-width:900px){
+ main{padding:10px}.cols{grid-template-columns:1fr}
+ .paperwrap{position:static}
+ .paper{width:100%;min-height:0;padding:14px;font-size:13px}
+ .paper h1{font-size:22px}.paper .role{font-size:15px}
+}
+</style></head><body>
+<header>
+  <b>سيرتي</b><span class="sp"></span>
+  <select onchange="setTpl(this.value)"><option value="classic">كلاسيك</option><option value="modern">مودرن</option></select>
+  <button class="p" onclick="printCV()">طباعة / PDF</button>
+  <button onclick="backup()">نسخة احتياطية</button>
+  <label class="file">استيراد<input type="file" accept=".json" onchange="restore(this)"></label>
+</header>
+<main><div class="cols">
+  <div class="formcol" id="form"></div>
+  <div class="paperwrap"><div class="paper" id="paper"></div></div>
+</div></main>
+<script>
+const TEMPLATES=[{k:'classic',n:'كلاسيك'},{k:'modern',n:'مودرن'}];
+function newCV(){return {v:1,id:4,tpl:'classic',
+  name:'اسمك',title:'المسمى الوظيفي',phone:'',email:'',city:'',link:'',
+  summary:'',jobs:[],edu:[],skills:[],langs:[],courses:[]}}
+function addJob(c,o){const j={id:c.id++,role:String(o&&o.role||''),co:String(o&&o.co||''),
+  from:String(o&&o.from||''),to:String(o&&o.to||''),now:!!(o&&o.now),bullets:String(o&&o.bullets||'')};
+  c.jobs.push(j);return j}
+function delJob(c,id){const i=c.jobs.findIndex(x=>x.id==id);if(i<0)return false;c.jobs.splice(i,1);return true}
+function moveItem(arr,id,dir){const i=arr.findIndex(x=>x.id==id);if(i<0)return false;const j=i+dir;
+  if(j<0||j>=arr.length)return false;const t=arr[i];arr[i]=arr[j];arr[j]=t;return true}
+function addEdu(c,o){const e={id:c.id++,deg:String(o&&o.deg||''),school:String(o&&o.school||''),year:String(o&&o.year||'')};
+  c.edu.push(e);return e}
+function delEdu(c,id){const i=c.edu.findIndex(x=>x.id==id);if(i<0)return false;c.edu.splice(i,1);return true}
+function addSkill(c,txt){const t=String(txt||'').trim();if(!t)throw new Error('اكتب المهارة');c.skills.push(t);return c.skills.length}
+function delSkill(c,i){if(i<0||i>=c.skills.length)return false;c.skills.splice(i,1);return true}
+function addLang(c,n,lvl){const t=String(n||'').trim();if(!t)throw new Error('اكتب اللغة');
+  c.langs.push({n:t,l:lvl||'جيد'});return c.langs.length}
+function fmtRange(from,to,now){const f=String(from||'').trim(),t=now?'الآن':String(to||'').trim();
+  if(!f&&!t)return '';if(!t)return f;if(!f)return t;return f+' — '+t}
+function emailOk(e){const s=String(e||'').trim();return !s||/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(s)}
+function phoneOk(p){const s=String(p||'').replace(/[\s\-()]/g,'');return !s||/^\+?\d{7,15}$/.test(s)}
+function bullets(txt){return String(txt||'').split(/\n+/).map(l=>l.replace(/^\s*[-•*]\s*/,'').trim()).filter(Boolean)}
+function complete(c){const need=[['name','الاسم'],['title','المسمى الوظيفي'],['phone','التليفون'],['email','الإيميل'],['summary','نبذة'],['jobs','خبرة'],['skills','مهارات']];
+  const miss=need.filter(([k])=>Array.isArray(c[k])?c[k].length===0:!String(c[k]||'').trim()).map(x=>x[1]);
+  const done=need.length-miss.length;return {done,total:need.length,pct:Math.round(done/need.length*100),miss}}
+function outName(name){const b=String(name||'السيرة').replace(/[\\/:*?"<>|]/g,'-').trim()||'السيرة';return b+'-سيرة.html'}
+function toText(c){return [c.name,c.title,'',c.phone+' '+c.email+' '+c.city,'',c.summary,'',
+  ...c.jobs.map(j=>j.role+' — '+j.co+' ('+fmtRange(j.from,j.to,j.now)+')'),
+  ...c.edu.map(e=>e.deg+' — '+e.school+' '+e.year),'مهارات: '+c.skills.join('، ')].filter(Boolean).join('\n')}
+function normalize(o){if(!o||typeof o!=='object'||!Array.isArray(o.jobs))throw new Error('الملف مش سيرة صالحة');
+  const c=newCV();c.tpl=TEMPLATES.some(t=>t.k===o.tpl)?o.tpl:'classic';
+  ['name','title','phone','email','city','link','summary'].forEach(k=>{if(typeof o[k]==='string')c[k]=o[k]});
+  c.jobs=(o.jobs||[]).map((j,i)=>({id:i+1,role:String(j.role||''),co:String(j.co||''),from:String(j.from||''),to:String(j.to||''),now:!!j.now,bullets:String(j.bullets||'')}));
+  c.edu=(o.edu||[]).map((e,i)=>({id:100+i,deg:String(e.deg||''),school:String(e.school||''),year:String(e.year||'')}));
+  c.skills=Array.isArray(o.skills)?o.skills.map(String).slice(0,40):[];
+  c.langs=Array.isArray(o.langs)?o.langs.map(l=>({n:String(l.n||''),l:String(l.l||'جيد')})).slice(0,10):[];
+  c.courses=Array.isArray(o.courses)?o.courses.map(String).slice(0,20):[];
+  c.id=Math.max(1000,c.jobs.length+c.edu.length+10);return c}
+
+const KEY='cv_app_v1';
+const $=q=>document.querySelector(q);
+const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S=load();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(){try{const r=localStorage.getItem(KEY);if(!r)return newCV();return normalize(JSON.parse(r))}catch(e){return newCV()}}
+function setTpl(k){S.tpl=k;save();render()}
+function set(k,v){S[k]=v;save();renderSheet();renderMeter()}
+function addJobUI(){addJob(S,{role:'',co:'',from:'',to:''});save();render()}
+function addEduUI(){addEdu(S,{deg:'',school:'',year:''});save();render()}
+function delJ(id){delJob(S,id);save();render()}
+function delE(id){delEdu(S,id);save();render()}
+function mvJ(id,d){moveItem(S.jobs,id,d);save();render()}
+function jobSet(id,k,v){const j=S.jobs.find(x=>x.id==id);if(!j)return;j[k]=v;save();renderSheet()}
+function eduSet(id,k,v){const e=S.edu.find(x=>x.id==id);if(!e)return;e[k]=v;save();renderSheet()}
+function addSkillUI(){const el=$('#skillin');try{addSkill(S,el.value);el.value='';save();render()}catch(e){alert(e.message)}}
+function delSk(i){delSkill(S,i);save();render()}
+function addLangUI(){const n=$('#langin').value,l=$('#lvl').value;try{addLang(S,n,l);$('#langin').value='';save();render()}catch(e){alert(e.message)}}
+function delLg(i){S.langs.splice(i,1);save();render()}
+function renderMeter(){const c=complete(S);
+  $('#meter').innerHTML='<div class="mini">اكتمال السيرة: <b>'+c.done+' من '+c.total+'</b> ('+c.pct+'%)'
+   +(c.miss.length?' · ناقص: '+c.miss.join('، '):' · كاملة')+'</div>';}
+function renderForm(){
+  const c=S;
+  $('#form').innerHTML=
+   '<div class="card"><h3>بياناتك</h3><div id="meter"></div>'
+   +'<label class="f">الاسم</label><input class="f" value="'+esc(c.name)+'" oninput="set(\'name\',this.value)">'
+   +'<label class="f">المسمى الوظيفي</label><input class="f" value="'+esc(c.title)+'" oninput="set(\'title\',this.value)">'
+   +'<div class="two"><div><label class="f">التليفون</label><input class="f" dir="ltr" style="text-align:left" value="'+esc(c.phone)+'" oninput="set(\'phone\',this.value)"></div>'
+   +'<div><label class="f">الإيميل</label><input class="f" dir="ltr" style="text-align:left" value="'+esc(c.email)+'" oninput="set(\'email\',this.value)"></div></div>'
+   +'<div class="two"><div><label class="f">المدينة</label><input class="f" value="'+esc(c.city)+'" oninput="set(\'city\',this.value)"></div>'
+   +'<div><label class="f">لينك (اختياري)</label><input class="f" dir="ltr" style="text-align:left" value="'+esc(c.link)+'" oninput="set(\'link\',this.value)"></div></div>'
+   +(emailOk(c.email)?'':'<div class="mini" style="color:#b91c1c">الإيميل شكله غلط</div>')
+   +(phoneOk(c.phone)?'':'<div class="mini" style="color:#b91c1c">التليفون شكله غلط</div>')
+   +'<label class="f">نبذة (3-4 سطور)</label><textarea class="f" rows="3" oninput="set(\'summary\',this.value)">'+esc(c.summary)+'</textarea></div>'
+   +'<div class="card"><h3>الخبرة</h3>'
+   +c.jobs.map(j=>'<div class="item"><div class="hd"><span>'+esc(j.role||'وظيفة جديدة')+'</span><span>'
+      +'<button onclick="mvJ('+j.id+',-1)">▲</button><button onclick="mvJ('+j.id+',1)">▼</button>'
+      +'<button class="r" onclick="delJ('+j.id+')">✕</button></span></div>'
+      +'<label class="f">المسمى</label><input class="f" value="'+esc(j.role)+'" oninput="jobSet('+j.id+',\'role\',this.value)">'
+      +'<label class="f">الشركة</label><input class="f" value="'+esc(j.co)+'" oninput="jobSet('+j.id+',\'co\',this.value)">'
+      +'<div class="two"><div><label class="f">من</label><input class="f" value="'+esc(j.from)+'" oninput="jobSet('+j.id+',\'from\',this.value)" placeholder="2021"></div>'
+      +'<div><label class="f">لـ</label><input class="f" value="'+esc(j.to)+'" oninput="jobSet('+j.id+',\'to\',this.value)" placeholder="2023"></div></div>'
+      +'<label class="mini"><input type="checkbox" '+(j.now?'checked':'')+' onchange="jobSet('+j.id+',\'now\',this.checked)"> لسه شغال هنا</label>'
+      +'<label class="f">إنجازاتك (كل سطر نقطة)</label><textarea class="f" rows="3" oninput="jobSet('+j.id+',\'bullets\',this.value)">'+esc(j.bullets)+'</textarea>'
+      +'</div>').join('')
+   +'<button class="p" onclick="addJobUI()">+ خبرة</button></div>'
+   +'<div class="card"><h3>التعليم</h3>'
+   +c.edu.map(e=>'<div class="item"><div class="hd"><span>'+esc(e.deg||'مؤهل')+'</span><span><button class="r" onclick="delE('+e.id+')">✕</button></span></div>'
+      +'<label class="f">المؤهل</label><input class="f" value="'+esc(e.deg)+'" oninput="eduSet('+e.id+',\'deg\',this.value)">'
+      +'<label class="f">الجامعة/المدرسة</label><input class="f" value="'+esc(e.school)+'" oninput="eduSet('+e.id+',\'school\',this.value)">'
+      +'<label class="f">السنة</label><input class="f" value="'+esc(e.year)+'" oninput="eduSet('+e.id+',\'year\',this.value)"></div>').join('')
+   +'<button class="p" onclick="addEduUI()">+ تعليم</button></div>'
+   +'<div class="card"><h3>المهارات</h3><div>'+c.skills.map((s,i)=>'<span class="chip">'+esc(s)+'<button onclick="delSk('+i+')">×</button></span>').join('')+'</div>'
+   +'<div class="row" style="margin-top:8px"><input class="f" id="skillin" placeholder="مهارة جديدة" style="flex:1" onkeydown="if(event.key===\'Enter\')addSkillUI()">'
+   +'<button class="p" onclick="addSkillUI()">إضافة</button></div></div>'
+   +'<div class="card"><h3>اللغات</h3>'
+   +c.langs.map((l,i)=>'<span class="chip">'+esc(l.n)+' ('+esc(l.l)+')<button onclick="delLg('+i+')">×</button></span>').join('')
+   +'<div class="row" style="margin-top:8px"><input class="f" id="langin" placeholder="لغة" style="flex:1">'
+   +'<select class="f" id="lvl" style="width:110px"><option>مبتدئ</option><option>جيد</option><option>متقدم</option><option>لغة أم</option></select>'
+   +'<button class="p" onclick="addLangUI()">إضافة</button></div></div>';
+  renderMeter()}
+function renderSheet(){
+  const c=S;
+  const contact=[c.phone,c.email,c.city,c.link].filter(x=>String(x||'').trim()).map(x=>'<span dir="auto" style="unicode-bidi:isolate">'+esc(x)+'</span>').join('');
+  const jobs=c.jobs.filter(j=>j.role||j.co).map(j=>'<div class="job"><div class="top"><span>'+esc(j.role||'')+'</span><span>'+esc(fmtRange(j.from,j.to,j.now))+'</span></div>'
+    +'<div class="co">'+esc(j.co||'')+'</div>'
+    +(bullets(j.bullets).length?'<ul>'+bullets(j.bullets).map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul>':'')+'</div>').join('');
+  const edu=c.edu.filter(e=>e.deg||e.school).map(e=>'<div class="job"><div class="top"><span>'+esc(e.deg||'')+'</span><span>'+esc(e.year||'')+'</span></div>'
+    +'<div class="co">'+esc(e.school||'')+'</div></div>').join('');
+  const skills=c.skills.length?'<h2>المهارات</h2><div class="skills">'+c.skills.map(s=>'<span class="sk">'+esc(s)+'</span>').join('')+'</div>':'';
+  const langs=c.langs.length?'<h2>اللغات</h2><div class="skills">'+c.langs.map(l=>'<span class="sk">'+esc(l.n)+' — '+esc(l.l)+'</span>').join('')+'</div>':'';
+  $('#paper').className='paper '+(S.tpl||'classic');
+  $('#paper').innerHTML='<h1>'+esc(c.name||'')+'</h1>'
+    +(c.title?'<div class="role">'+esc(c.title)+'</div>':'')
+    +(contact?'<div class="contact">'+contact+'</div>':'')
+    +(c.summary?'<h2>نبذة</h2><div>'+esc(c.summary).replace(/\n/g,'<br>')+'</div>':'')
+    +(jobs?'<h2>الخبرة</h2>'+jobs:'')
+    +(edu?'<h2>التعليم</h2>'+edu:'')
+    +skills+langs}
+function render(){renderForm();renderSheet()}
+function printCV(){renderSheet();setTimeout(()=>window.print(),120)}
+function backup(){const a=document.createElement('a');
+  a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(S,null,1));
+  a.download='سيرة-نسخة.json';a.click()}
+function restore(el){const f=el.files&&el.files[0];if(!f)return;f.text().then(t=>{
+  let o;try{o=normalize(JSON.parse(t))}catch(e){return alert('الملف مش سيرة صالحة')}
+  if(!confirm('استبدال السيرة الحالية بالملف ده؟'))return;S=o;save();render();alert('تم الاستيراد')})}
+render();
+</script></body></html>
