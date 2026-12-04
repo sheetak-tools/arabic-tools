@@ -8,7 +8,7 @@ nav button.on{background:#fff;color:#14532d}main{padding:16px;max-width:1000px;m
 input,select,button.a{font:inherit;padding:7px;border:1px solid #bbb;border-radius:6px;margin:2px}button.a{background:#166534;color:#fff;border:0;cursor:pointer}button.r{background:#b91c1c}
 table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ddd;padding:6px;text-align:right}th{background:#eef}
 .low{background:#fee2e2}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.k{background:#ecfdf5;padding:10px;border-radius:8px;text-align:center}.k b{display:block;font-size:20px}
-#print{display:none}@media print{body *{visibility:hidden}#print,#print *{visibility:visible}#print{display:block;position:absolute;top:0;right:0;left:0;padding:20px}}
+#print{display:none}@media print{html,body{background:#fff!important}body *{visibility:hidden}#print,#print *{visibility:visible}#print{display:block;position:absolute;top:0;right:0;left:0;padding:20px;background:#fff;color:#000}#print table{width:100%;border-collapse:collapse}#print th,#print td{border-bottom:1px solid #ccc;padding:8px 6px;text-align:right}#print th{background:#f2f4f8}#print h2{margin:0 0 6px}#print h3{margin:10px 0 0}}
 </style></head><body>
 <header><b id="shopTitle">فواتير ومخزون</b><nav id="nav"></nav></header><main id="app"></main><div id="print"></div>
 <script>
@@ -36,6 +36,7 @@ function periodReport(invoices, expenses, from, to) {
   const expTotal = r2(exp.reduce((s, e) => s + Number(e.amount), 0));
   return { count: inv.length, sales, profit, expenses: expTotal, net: r2(profit - expTotal) };
 }
+if (typeof module !== 'undefined') module.exports = { invoiceTotals, applyStock, lowStock, periodReport, r2 };
 
 const KEY='inv_app_v1';
 let S=JSON.parse(localStorage.getItem(KEY)||'null')||{set:{shop:'اسم المحل',cur:'ج.م',tax:0,phone:''},products:[],customers:[],invoices:[],expenses:[],seq:1,id:1};
@@ -83,7 +84,7 @@ function saveInv(){if(!cart.length)return alert('الفاتورة فارغة');
  const inv={id:nid(),no:S.seq++,date:today(),cid,cname:c?c.name:'عميل نقدي',items:JSON.parse(JSON.stringify(cart)),t,disc:cartDisc.v,dt:cartDisc.t,taxRate:cartDisc.tax};
  applyStock(S.products,inv.items,-1);S.invoices.push(inv);cart=[];cartDisc={v:0,t:'amount',tax:S.set.tax,paid:0};save();tab='invs';render();printInv(inv.id)}
 function cancelInv(id){if(!confirm('إلغاء الفاتورة وإرجاع المخزون؟'))return;const i=S.invoices.find(x=>x.id==id);i.canceled=true;applyStock(S.products,i.items,1);save();render()}
-function printInv(id){const i=S.invoices.find(x=>x.id==id);$('#print').innerHTML=`<h2>${esc(S.set.shop)}</h2><p>${esc(S.set.phone)}</p><p>فاتورة رقم ${i.no} | ${i.date} | العميل: ${esc(i.cname)}</p><table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${i.items.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.qty}</td><td>${m(x.price)}</td><td>${m(x.qty*x.price)}</td></tr>`).join('')}</table><p>الخصم ${m(i.t.disc)} | الضريبة ${m(i.t.tax)}</p><h3>الإجمالي ${m(i.t.total)}</h3><p>المتبقي ${m(i.t.due)}</p>`;setTimeout(()=>window.print(),100)}
+function printInv(id){const i=S.invoices.find(x=>x.id==id);$('#print').innerHTML=`<h2>${esc(S.set.shop)}</h2><p>${esc(S.set.phone)}</p><p>فاتورة رقم ${i.no} | ${i.date} | العميل: ${esc(i.cname)}</p><table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${i.items.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.qty}</td><td>${m(x.price)}</td><td>${m(x.qty*x.price)}</td></tr>`).join('')}</table><p>الخصم ${m(i.t.disc)} | الضريبة ${m(i.t.tax)}</p><h3>الإجمالي ${m(i.t.total)}</h3>${i.t.due>0?`<p>المتبقي ${m(i.t.due)}</p>`:'<p>مدفوعة بالكامل</p>'}`;setTimeout(()=>window.print(),100)}
 function runRep(){const r=periodReport(S.invoices,S.expenses,$('#rf').value,$('#rt').value);$('#rout').innerHTML=`<table><tr><td>عدد الفواتير</td><td>${r.count}</td></tr><tr><td>المبيعات</td><td>${m(r.sales)}</td></tr><tr><td>إجمالي الربح</td><td>${m(r.profit)}</td></tr><tr><td>المصروفات</td><td>${m(r.expenses)}</td></tr><tr><td><b>صافي الربح</b></td><td><b>${m(r.net)}</b></td></tr></table>`}
 function saveSet(){S.set={shop:$('#s1').value,phone:$('#s4').value,cur:$('#s2').value,tax:+$('#s3').value||0};cartDisc.tax=S.set.tax;save();render()}
 function dl(name,txt,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+txt],{type}));a.download=name;a.click()}
