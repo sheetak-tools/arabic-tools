@@ -121,7 +121,7 @@ function nav(){$('#nav').innerHTML=[['list','الاختبارات'],['hist','ا�
 function go(t){clearInterval(timer);timer=null;if(t==='take'&&!run)t='list';tab=t;render()}
 function render(){nav();$('#app').innerHTML=(V[tab]||V.list)()}
 const V={
-list(){const rows=S.quizzes.map(q=>{const n=q.questions.length;return `<div class="card"><div class="row"><h3 style="flex:1;margin:0">${esc(q.title)}</h3><span class="badge">${n} سؤال</span><span class="badge">نجاح ${q.pass}%</span>${q.timeMin?`<span class="badge">${q.timeMin} دقيقة</span>`:''}</div>
+list(){const rows=S.quizzes.map(q=>{const n=q.questions.length;return `<div class="card"><div class="row"><h3 style="flex:1;margin:0">${esc(q.title)}</h3><span class="badge">${n} أسئلة</span><span class="badge">نجاح <span dir="ltr" style="unicode-bidi:isolate">${q.pass}%</span></span>${q.timeMin?`<span class="badge">${q.timeMin} دقيقة</span>`:''}</div>
 <p class="mut">${esc(q.desc||'')}</p>
 <div class="row"><button class="p" onclick="startQuiz(${q.id})">ابدأ الاختبار</button><button onclick="editQuiz(${q.id})">تعديل</button><button onclick="printSheet(${q.id})">ورقة الأسئلة</button><button class="r" onclick="delQuiz(${q.id})">حذف</button></div></div>`}).join('');
  return `<div class="row" style="margin-bottom:10px"><button class="g" onclick="newQuiz()">+ اختبار جديد</button><button onclick="expJSON()">نسخة احتياطية</button><label class="row"><input type="file" accept=".json" onchange="impJSON(this)" style="max-width:230px"></label></div>${rows||'<div class="card">مفيش اختبارات لسه. اضغط "+ اختبار جديد".</div>'}`},
