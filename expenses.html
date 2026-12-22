@@ -79,7 +79,7 @@ let S=load();
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const today=()=>new Date().toISOString().slice(0,10);
-const money=n=>Number(n).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/\u066B/g,'.')+' ج.م';
+const money=n=>Number(n).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/\u066B/g,'.').replace(/\u066C/g,',')+' ج.م';
 const monthName=m=>{const [y,mo]=m.split('-').map(Number);return new Date(Date.UTC(y,mo-1,1)).toLocaleDateString('ar-EG',{month:'long',year:'numeric'})};
 let tab='home', M=monthOf(today()), F={cat:'',q:'',pay:''}, editId=null;
 const tabs={home:'الشهر',log:'السجل',set:'الإعدادات'};

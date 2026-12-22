@@ -82,7 +82,7 @@ let S=JSON.parse(localStorage.getItem(KEY)||'null')||{set:{shop:'اسم المح
 const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
 const $=s=>document.querySelector(s),nid=()=>S.id++;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const m=n=>Number(n).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+esc(S.set.cur);
+const m=n=>Number(n).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/\u066B/g,'.').replace(/\u066C/g,',')+' '+esc(S.set.cur);
 const today=()=>new Date().toISOString().slice(0,10);
 const dmy=v=>{const t=String(v==null?'':v);const m=t.match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?m[3]+'/'+m[2]+'/'+m[1]:t};
 let tab='dash',cart=[];

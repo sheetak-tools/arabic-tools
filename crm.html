@@ -137,7 +137,7 @@ const KEY='crm_app_v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>fmtDate(new Date());
-const m=n=>(+n||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+S.set.cur;
+const m=n=>(+n||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/\u066B/g,'.').replace(/\u066C/g,',')+' '+S.set.cur;
 let S=JSON.parse(localStorage.getItem(KEY)||'null')||{set:{brand:'إدارة العملاء',cur:'ج.م'},contacts:[],acts:[],id:1};
 const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
 const nid=()=>S.id++;

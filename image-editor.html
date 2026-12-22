@@ -152,7 +152,7 @@ function renderOut(){
    +'<div class="two" style="margin-top:6px"><select class="f" onchange="S.wm.pos=this.value;draw()">'
    +[['br','تحت يمين'],['bl','تحت شمال'],['tr','فوق يمين'],['tl','فوق شمال'],['c','النص']].map(o=>'<option value="'+o[0]+'"'+(S.wm.pos===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'
    +'<input class="f" type="range" min="10" max="100" value="'+S.wm.alpha+'" oninput="S.wm.alpha=+this.value;draw()"></div>'
-   +'<div class="row" style="margin-top:8px"><button class="g" onclick="saveImg()">حفظ الصورة</button></div>'}
+   +'<div class="row" style="margin-top:8px"><button class="g" onclick="saveImg()">حفظ الصورة</button><button class="p" onclick="printPdf()">تصدير PDF (A4)</button></div>'}
 function draw(){const cv=$('#cv');if(!src)return;
   cv.width=S.w;cv.height=S.h;const ctx=cv.getContext('2d');
   const c=S.crop||{x:0,y:0,w:src.naturalWidth,h:src.naturalHeight};
@@ -180,6 +180,14 @@ function estimate(){clearTimeout(estT);estT=setTimeout(()=>{
     el.innerHTML='الحجم المتوقع: '+sizeText(b.size)
      +(origBytes?' · الأصلي: '+sizeText(origBytes)+' · '+(b.size<origBytes?('أصغر بـ '+Math.round((1-b.size/origBytes)*100)+'%'):('أكبر بـ '+Math.round((b.size/origBytes-1)*100)+'%')):'');
   }},S.fmt,qualityOk(S.q)/100)},350)}
+function printPdf(){
+  if(!src) return alert('افتح صورة الأول');
+  const url=cv.toDataURL('image/jpeg',0.92);
+  const w=window.open('','_blank');
+  if(!w) return alert('المتصفح منع فتح نافذة الطباعة');
+  w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>'+(src.name||'صورة')+'</title><style>@page{size:A4;margin:10mm}html,body{margin:0;height:100%}body{display:flex;align-items:center;justify-content:center}img{max-width:100%;max-height:100%;object-fit:contain}</style></head><body><img src="'+url+'" onload="setTimeout(function(){window.print()},250)"></body></html>');
+  w.document.close();
+}
 function saveImg(){const cv=$('#cv');if(!src)return alert('افتح صورة الأول');
   cv.toBlob(b=>{if(!b)return alert('مش قادر أحفظ بالصيغة دي، جرّب PNG');
     const a=document.createElement('a');a.href=URL.createObjectURL(b);
