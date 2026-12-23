@@ -101,6 +101,9 @@ svg.i{display:inline-block;vertical-align:-3px;flex:0 0 auto}
 nav button i{display:flex;align-items:center;justify-content:center;height:20px}
 .btn svg.i{vertical-align:0}
 
+
+.prevwrap{overflow:hidden;border:1px solid var(--line);border-radius:8px;background:#fff}
+.prevpage{width:794px;padding:10mm;background:#fff;transform-origin:top right}
 .qa{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:12.5px;padding:11px 6px;line-height:1.2}
 .qa svg.i{width:22px;height:22px}
 .filebtn{position:relative;overflow:hidden}
@@ -818,11 +821,19 @@ function saveInv(doPrint){
   toast('اتحفظت الفاتورة #'+no);
   if(doPrint)printInv(id);
 }
+function fitPreview(){
+  const w=document.querySelector('.prevwrap'); if(!w)return;
+  const page=w.querySelector('.prevpage'); if(!page)return;
+  const k=Math.min(1,(w.clientWidth-2)/794);
+  page.style.transform='scale('+k+')';
+  w.style.height=Math.round(page.getBoundingClientRect().height)+'px';
+}
 function previewInv(id){
   const i=S.invoices.find(x=>x.id==id); if(!i)return;
-  modal('معاينة الفاتورة #'+i.no,`<div style="background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;overflow:auto;max-height:60vh">${invHtml(i)}</div>
+  modal('معاينة الفاتورة #'+i.no,`<div class="prevwrap"><div class="prevpage">${invHtml(i)}</div></div>
    <div class="btns" style="margin-top:10px"><button class="btn" onclick="closeModal();printInv(${i.id})">${ic('print',17)} طباعة</button>
    ${i.canceled?'':`<button class="btn btn2" onclick="closeModal();payModal(${i.id})">تحصيل</button>`}</div>`);
+  fitPreview();
 }
 function printInv(id){const i=S.invoices.find(x=>x.id==id);if(i)printHtml(invHtml(i),'فاتورة '+i.no)}
 function payModal(id){
@@ -851,8 +862,9 @@ function cancelInv(id){
 }
 function previewStatement(cid){
   const c=S.customers.find(x=>x.id==cid); if(!c)return;
-  modal('كشف حساب — '+c.name,`<div style="background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;overflow:auto;max-height:60vh">${statementHtml(c)}</div>
+  modal('كشف حساب — '+c.name,`<div class="prevwrap"><div class="prevpage">${statementHtml(c)}</div></div>
   <div class="btns" style="margin-top:10px"><button class="btn" onclick="printStatement(${c.id})">${ic('print',17)} طباعة</button></div>`);
+  fitPreview();
 }
 function printStatement(cid){const c=S.customers.find(x=>x.id==cid);if(c){closeModal();printHtml(statementHtml(c),'كشف حساب')}}
 function del(k,id){
