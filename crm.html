@@ -178,7 +178,7 @@ dash(){
 contacts(){
   const list=searchContacts(S.contacts,q).filter(c=>!sf||stageOf(c)===sf);
   const e=editId?S.contacts.find(c=>c.id==editId):null;
-  return `<div class="card"><h3>${e?'تعديل عميل':'إضافة عميل'}</h3>
+  return impCard()+`<div class="card"><h3>${e?'تعديل عميل':'إضافة عميل'}</h3>
    <input id="cn" placeholder="الاسم" value="${e?esc(e.name):''}">
    <input id="cp" placeholder="التليفون" value="${e?esc(e.phone):''}">
    <input id="cs" placeholder="جابنا منين؟" value="${e?esc(e.source||''):''}">
@@ -191,6 +191,7 @@ contacts(){
    ${e?'<button class="a r" onclick="editId=null;render()">إلغاء</button>':''}
   </div>
   <div class="card"><h3>العملاء (${list.length})</h3>
+   <p><button class="a g" onclick="impOpen=!impOpen;IMP=null;render()">استيراد من إكسل</button></p>
    <input id="q" placeholder="بحث بالاسم أو التليفون" value="${esc(q)}" oninput="q=this.value;render()">
    <select id="sf" onchange="sf=this.value;render()"><option value="">كل المراحل</option>${STAGES.map(s=>`<option ${sf===s?'selected':''}>${s}</option>`).join('')}</select>
    <div style="overflow-x:auto"><table><tr><th>الاسم</th><th>التليفون</th><th>المرحلة</th><th>القيمة</th><th>متابعة</th><th></th></tr>
@@ -247,6 +248,161 @@ settings(){
    <input type="file" id="rf2" accept=".json" onchange="restore(this)">
    <p><button class="a g" onclick="csv('contacts')">تصدير العملاء CSV</button> <button class="a g" onclick="csv('acts')">تصدير النشاط CSV</button></p></div>`;
 }};
+
+
+/* ===== قراءة ملفات إكسل وCSV ===== */
+function splitLine(line,d){const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const ch=line[i];if(q){if(ch==='"'){if(line[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch}else if(ch==='"'){q=true}else if(ch===d){out.push(cur);cur=''}else cur+=ch}out.push(cur);return out.map(s=>String(s).trim())}
+function parseDelimited(text){
+  text=String(text||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+  const lines=text.split('\n').filter(l=>l.trim()!=='');
+  if(!lines.length)return [];
+  const head=lines[0], cT=(head.match(/\t/g)||[]).length, cC=(head.match(/,/g)||[]).length, cS=(head.match(/;/g)||[]).length;
+  let d='\t';
+  if(cC>cT&&cC>=cS)d=',';else if(cS>cT&&cS>cC)d=';';
+  let rows=lines.map(l=>splitLine(l,d));
+  if(d==='\t'&&rows.every(r=>r.length===1)){rows=lines.map(l=>l.split(/\s{2,}|\|/).map(s=>s.trim()))}
+  return rows.filter(r=>r.some(c=>c!==''));
+}
+async function inflateRaw(u8){
+  if(typeof DecompressionStream==='undefined')throw new Error('المتصفح ده قديم في قراءة xlsx — حوّل الملف CSV');
+  const st=new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(st).arrayBuffer());
+}
+async function unzip(buf){
+  const u8=new Uint8Array(buf), dv=new DataView(buf);
+  let eocd=-1;
+  for(let i=u8.length-22;i>=Math.max(0,u8.length-65558);i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break}}
+  if(eocd<0)throw new Error('الملف مش ملف إكسل صحيح');
+  const count=dv.getUint16(eocd+10,true), cdOff=dv.getUint32(eocd+16,true), files={};
+  let p=cdOff;
+  for(let n=0;n<count;n++){
+    if(dv.getUint32(p,true)!==0x02014b50)break;
+    const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true), usize=dv.getUint32(p+24,true);
+    const nlen=dv.getUint16(p+28,true), elen=dv.getUint16(p+30,true), clen=dv.getUint16(p+32,true), lho=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u8.subarray(p+46,p+46+nlen));
+    const lnlen=dv.getUint16(lho+26,true), lelen=dv.getUint16(lho+28,true), dstart=lho+30+lnlen+lelen;
+    const raw=u8.subarray(dstart,dstart+(csize||usize));
+    files[name]=()=>method===0?Promise.resolve(raw):inflateRaw(raw);
+    p+=46+nlen+elen+clen;
+  }
+  return files;
+}
+const colIdx=ref=>{const m=String(ref).match(/^([A-Z]+)/);if(!m)return 0;let n=0;for(const ch of m[1])n=n*26+(ch.charCodeAt(0)-64);return n-1};
+async function parseXlsx(buf){
+  const files=await unzip(buf), dec=new TextDecoder();
+  const get=async n=>files[n]?dec.decode(await files[n]()):'';
+  const shared=[];
+  const ssXml=await get('xl/sharedStrings.xml');
+  if(ssXml){const doc=new DOMParser().parseFromString(ssXml,'application/xml');
+    [...doc.getElementsByTagName('si')].forEach(si=>{let t='';[...si.getElementsByTagName('t')].forEach(x=>t+=x.textContent);shared.push(t)})}
+  const sheets=Object.keys(files).filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort();
+  if(!sheets.length)throw new Error('مفيش ورقة بيانات في الملف');
+  const doc=new DOMParser().parseFromString(await get(sheets[0]),'application/xml');
+  const rows=[];
+  [...doc.getElementsByTagName('row')].forEach(r=>{
+    const cells=[];
+    [...r.getElementsByTagName('c')].forEach(c=>{
+      const col=colIdx(c.getAttribute('r')||''), t=c.getAttribute('t');
+      let v='';
+      const vEl=c.getElementsByTagName('v')[0];
+      if(t==='s')v=shared[Number(vEl&&vEl.textContent)]??'';
+      else if(t==='inlineStr')v=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');
+      else v=(vEl?vEl.textContent:'')||[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');
+      cells[col]=String(v).trim();
+    });
+    rows.push(Array.from(cells,x=>x==null?'':x));
+  });
+  return rows.filter(r=>r.some(c=>c!==''));
+}
+async function readTableFile(file){
+  const nm=(file.name||'').toLowerCase();
+  if(/\.(xlsx|xlsm)$/.test(nm))return parseXlsx(await file.arrayBuffer());
+  if(/\.xls$/.test(nm))throw new Error('صيغة xls القديمة مش مدعومة — افتح الملف في إكسل واعمله حفظ باسم xlsx أو CSV');
+  return parseDelimited(await file.text());
+}
+
+/* ===== استيراد العملاء من إكسل ===== */
+let impOpen=false, IMP=null;
+const IMP_F=[['name','الاسم *'],['phone','التليفون'],['source','جابنا منين'],['value','قيمة متوقعة'],['notes','ملاحظات']];
+const phoneKeyC=p=>String(p||'').replace(/\D/g,'').replace(/^20/,'0');
+function impGuess(heads){
+  const m={name:-1,phone:-1,source:-1,value:-1,notes:-1};
+  heads.forEach((h,i)=>{
+    const t=String(h||'').toLowerCase();
+    if(m.name<0&&/اسم|عميل|customer|name|client/.test(t)){m.name=i;return}
+    if(m.phone<0&&/تليفون|موبايل|هاتف|جوال|رقم|phone|mobile|tel|whats/.test(t)){m.phone=i;return}
+    if(m.source<0&&/مصدر|جابنا|منين|source|channel/.test(t)){m.source=i;return}
+    if(m.value<0&&/قيمة|مبلغ|value|amount/.test(t)){m.value=i;return}
+    if(m.notes<0&&/ملاحظ|notes|note|comment/.test(t)){m.notes=i}
+  });
+  if(m.name<0)m.name=0;
+  return m;
+}
+function impCard(){
+  if(!impOpen)return '';
+  if(!IMP)return `<div class="card"><h3>استيراد عملاء من إكسل</h3>
+    <p class="mut">الصق الخلايا من إكسل (Ctrl+C) أو اختار ملف xlsx/csv. الأعمدة بأي ترتيب وهتظبطها في الخطوة اللي بعدها.</p>
+    <textarea id="impText" rows="5" placeholder="الاسم	التليفون"></textarea>
+    <p><input type="file" id="impFile" accept=".xlsx,.xlsm,.csv,.txt,.tsv"></p>
+    <button class="a" onclick="impRead()">اقرأ البيانات</button>
+    <button class="a r" onclick="impOpen=false;render()">إغلاق</button></div>`;
+  const cols=Math.max(...IMP.rows.map(r=>r.length));
+  const heads=IMP.header?IMP.rows[0]:Array.from({length:cols},(_,i)=>'عمود '+(i+1));
+  const body=IMP.header?IMP.rows.slice(1):IMP.rows;
+  const opts=sel=>Array.from({length:cols},(_,i)=>`<option value="${i}" ${sel===i?'selected':''}>${esc(heads[i]||('عمود '+(i+1)))}</option>`).join('');
+  return `<div class="card"><h3>استيراد عملاء — ${body.length} صف</h3>
+   <p><label><input type="checkbox" ${IMP.header?'checked':''} onchange="IMP.header=this.checked;IMP.map=impGuess(IMP.header?IMP.rows[0]:IMP.rows[0].map((_,i)=>'عمود '+(i+1)));render()"> أول صف عناوين أعمدة</label></p>
+   ${IMP_F.map(([k,l])=>`<p><span style="display:inline-block;width:110px">${l}</span><select onchange="IMP.map['${k}']=this.value===''?-1:+this.value">${k==='name'?'':`<option value="" ${IMP.map[k]<0?'selected':''}>— مش موجود —</option>`}${opts(IMP.map[k])}</select></p>`).join('')}
+   <div style="overflow-x:auto"><table><tr>${IMP_F.map(([k,l])=>`<th>${l}</th>`).join('')}</tr>${body.slice(0,5).map(r=>`<tr>${IMP_F.map(([k])=>`<td>${esc(IMP.map[k]>=0?(r[IMP.map[k]]??''):'')}</td>`).join('')}</tr>`).join('')}</table></div>
+   <p><select onchange="IMP.mode=this.value"><option value="append">أضف الكل كجديد (من غير تكرار)</option><option value="update">حدّث الموجود بنفس التليفون أو الاسم</option><option value="replace">امسح العملاء واستبدلهم</option></select></p>
+   <button class="a" onclick="impApply()">استورد ${body.length} عميل</button>
+   <button class="a r" onclick="IMP=null;render()">رجوع</button></div>`;
+}
+async function impRead(){
+  const ta=$('#impText'), fi=$('#impFile');
+  try{
+    let rows=[];
+    if(fi&&fi.files&&fi.files[0])rows=await readTableFile(fi.files[0]);
+    else if(ta&&ta.value.trim())rows=parseDelimited(ta.value);
+    if(!rows.length)return alert('مفيش بيانات في الملف');
+    rows=rows.filter(r=>r.some(c=>String(c).trim()!=='')).slice(0,2000);
+    const looksHeader=rows[0].some(c=>/اسم|عميل|تليفون|موبايل|هاتف|phone|name|customer/i.test(String(c)));
+    IMP={rows,header:looksHeader,map:impGuess(rows[0]),mode:'append'};
+    render();
+  }catch(e){alert(e.message||'مش قادر أقرأ الملف')}
+}
+function impApply(){
+  const body=IMP.header?IMP.rows.slice(1):IMP.rows;
+  const g=k=>IMP.map[k];
+  if(g('name')<0)return alert('اختار عمود الاسم');
+  if(IMP.mode==='replace'&&!confirm('هيتمسح كل العملاء ويستبدلهم اللي في الملف. متأكد؟'))return;
+  if(IMP.mode==='replace'){S.contacts=[];S.acts=[]}
+  let added=0,updated=0,skipped=0;
+  body.forEach(r=>{
+    const name=String(r[g('name')]??'').trim();
+    const phone=g('phone')>=0?String(r[g('phone')]??'').trim():'';
+    if(!name&&!phone){skipped++;return}
+    const nm=name||phone;
+    const ex=S.contacts.find(c=>(phone&&phoneKeyC(c.phone)&&phoneKeyC(c.phone)===phoneKeyC(phone))||String(c.name).trim()===nm);
+    const val=g('value')>=0?(+String(r[g('value')]??'').replace(/[^\d.-]/g,'')||0):0;
+    if(ex&&IMP.mode==='update'){
+      ex.name=nm; if(phone)ex.phone=phone;
+      if(g('source')>=0)ex.source=String(r[g('source')]??'').trim();
+      if(val)ex.value=val;
+      if(g('notes')>=0)ex.notes=String(r[g('notes')]??'').trim();
+      updated++;
+    }else if(ex){skipped++}
+    else{
+      S.contacts.push({id:nid(),name:nm,phone,
+        source:g('source')>=0?String(r[g('source')]??'').trim():'',
+        stage:'جديد',value:val,nextDate:'',nextNote:'',
+        notes:g('notes')>=0?String(r[g('notes')]??'').trim():'',created:today()});
+      added++;
+    }
+  });
+  save();IMP=null;impOpen=false;tab='contacts';render();
+  alert(`تم: جديد ${added}، متحدَّث ${updated}${skipped?'، موجود قبل كده '+skipped:''}`);
+}
 
 // ===== عمليات =====
 function saveContact(){
