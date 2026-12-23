@@ -1,8 +1,8 @@
-/* يخلي الأدوات تفتح من غير إنترنت بعد أول فتح.
-   - صفحات الأدوات: من الكاش فوراً، وتحديث في الخلفية لما النت يرجع.
-   - أي طلب تاني من نفس الموقع: من الكاش الأول.
+/* يخلي الأدوات تفتح من غير إنترنت بعد أول فتح، وفي نفس الوقت أي تحديث بيوصل فوراً.
+   - صفحات الأدوات: بنجيبها من النت الأول (عشان التحديثات تبان على طول)، ولو مفيش نت بنقراها من الكاش.
+   - الملفات الثابتة (أيقونات/مانيفست): من الكاش الأول.
    - لو النت قطع والصفحة مش في الكاش: بنرجّع الصفحة الرئيسية. */
-const CACHE = 'arabic-tools-v2';
+const CACHE = 'arabic-tools-v3';
 const SHELL = [
   './',
   './index.html',
@@ -22,6 +22,8 @@ const SHELL = [
   './icon-512.png',
   './icon-maskable-512.png'
 ];
+
+const OFFLINE = () => new Response('أوفلاين', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}});
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -45,24 +47,31 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  const isPage = req.mode === 'navigate'
+    || (req.headers.get('accept') || '').includes('text/html')
+    || url.pathname.endsWith('.html');
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const hit = await cache.match(req, {ignoreSearch: true});
-    if (hit) {
-      // حدّث في الخلفية بهدوء
-      fetch(req).then(res => { if (res && res.ok) cache.put(req, res.clone()); }).catch(() => {});
-      return hit;
+    if (isPage) {
+      try {
+        const res = await fetch(req, {cache: 'no-cache'});
+        if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+        return res;
+      } catch (err) {
+        const hit = await cache.match(req, {ignoreSearch: true});
+        if (hit) return hit;
+        const fallback = await cache.match('./index.html');
+        return fallback || OFFLINE();
+      }
     }
+    const hit = await cache.match(req, {ignoreSearch: true});
+    if (hit) return hit;
     try {
       const res = await fetch(req);
-      if (res && res.ok) cache.put(req, res.clone());
+      if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
       return res;
     } catch (err) {
-      if (req.mode === 'navigate') {
-        const fallback = await cache.match('./index.html');
-        if (fallback) return fallback;
-      }
-      return new Response('أوفلاين', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}});
+      return OFFLINE();
     }
   })());
 });
