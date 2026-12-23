@@ -175,7 +175,8 @@ const ICONS={
  warn:'<path d="M12 3.6 21.4 20H2.6z"/><path d="M12 9.4v4.6M12 17.2v.2"/>',
  close:'<path d="M6 6l12 12M18 6 6 18"/>',
  check:'<path d="M4.6 12.6 9.4 17.4 19.4 6.8"/>',
- search:'<circle cx="10.6" cy="10.6" r="6.6"/><path d="M15.6 15.6 21 21"/>'
+ search:'<circle cx="10.6" cy="10.6" r="6.6"/><path d="M15.6 15.6 21 21"/>',
+ wa:'<path d="M20.4 11.7a8.4 8.4 0 0 1-12.3 7.5L3.6 20.4l1.2-4.4A8.4 8.4 0 1 1 20.4 11.7z"/><path d="M8.6 8.4c.3-.7.6-.7.9-.7h.7c.2 0 .5 0 .7.6l.7 1.7c.1.2 0 .4-.1.6l-.5.6c-.1.2-.3.3-.1.6.5.9 1.2 1.6 2.1 2.1.3.2.5.1.6-.1l.6-.7c.2-.2.3-.2.6-.1l1.7.8c.3.1.4.2.4.4 0 .5-.2 1.4-.8 1.8-.6.4-1.5.6-2.6.2-1.1-.4-2.6-1.2-3.9-2.6-1.2-1.3-1.9-2.7-2.2-3.7-.3-.9-.1-1.6.2-1.9z"/>'
 };
 function ic(n,sz){sz=sz||20;return '<svg class="i" width="'+sz+'" height="'+sz+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[n]||'')+'</svg>'}
 const num=v=>{const n=Number(String(v??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[,\s]/g,''));return isFinite(n)?n:0};
@@ -653,6 +654,7 @@ VIEW.invs=function(){
         </div>
         <div class="btns" style="margin-top:7px">
           <button class="btn sm btn3" onclick="previewInv(${i.id})">${ic('eye',15)} معاينة</button>
+          ${i.canceled?'':`<button class="btn sm" onclick="shareInvoice(${i.id})">${ic('wa',15)} واتساب</button>`}
           ${i.canceled?'':`<button class="btn sm btn2" onclick="payModal(${i.id})">تحصيل</button>`}
           ${i.canceled?'':`<button class="btn sm btn3" onclick="cancelInv(${i.id})">إلغاء</button>`}
         </div></div>`}).join(''):'<div class="empty">مفيش فواتير بالفلتر ده</div>'}
@@ -833,7 +835,8 @@ function previewInv(id){
   const i=S.invoices.find(x=>x.id==id); if(!i)return;
   modal('معاينة الفاتورة #'+i.no,`<div class="prevwrap"><div class="prevpage">${invHtml(i)}</div></div>
    <div class="btns" style="margin-top:10px"><button class="btn" onclick="closeModal();printInv(${i.id})">${ic('print',17)} طباعة</button>
-   ${i.canceled?'':`<button class="btn btn2" onclick="closeModal();payModal(${i.id})">تحصيل</button>`}</div>`);
+   ${i.canceled?'':`<button class="btn btn2" onclick="closeModal();shareInvoice(${i.id})">${ic('wa',17)} واتساب</button>`}
+   ${i.canceled?'':`<button class="btn btn3" onclick="closeModal();payModal(${i.id})">تحصيل</button>`}</div>`);
   fitPreview();
 }
 function printInv(id){const i=S.invoices.find(x=>x.id==id);if(i)printHtml(invHtml(i),'فاتورة '+i.no)}
@@ -1001,6 +1004,121 @@ function installApp(){
     ?'على الآيفون: اضغط زرار المشاركة في سفاري ← «إضافة إلى الشاشة الرئيسية».'
     :'من قائمة المتصفح (⋮) اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». بعد كده الأداة بتفتح من غير إنترنت.'}</div>
     <button class="btn block" style="margin-top:12px" onclick="closeModal()">تمام</button>`);
+}
+
+
+/* ===== صورة الفاتورة + مشاركة واتساب ===== */
+function invoiceCanvas(inv){
+  const W=1080, pad=56, rowH=64, headH=66;
+  const items=inv.items||[];
+  const topH=230, totRows=3+(inv.t.disc?1:0)+(inv.t.tax?1:0), totH=totRows*52+60, footH=120;
+  const H=topH+headH+items.length*rowH+totH+footH+(inv.notes?70:0);
+  const c=document.createElement('canvas'); c.width=W; c.height=H;
+  const x=c.getContext('2d');
+  x.textBaseline='middle';
+  const F=(w,sz)=>x.font=w+' '+sz+'px Tahoma,Arial,sans-serif';
+  x.fillStyle='#fff'; x.fillRect(0,0,W,H);
+  // هيدر
+  x.fillStyle='#14532d'; x.fillRect(0,0,W,118);
+  x.fillStyle='#fff'; F('bold',42); x.textAlign='right'; x.fillText(S.set.shop||'فاتورة',W-pad,52);
+  F('',23); x.fillStyle='#c7f0d8';
+  const sub=[S.set.phone?'ت: '+S.set.phone:'',S.set.taxNo?'بطاقة ضريبية: '+S.set.taxNo:''].filter(Boolean).join('   |   ');
+  if(sub)x.fillText(sub,W-pad,92);
+  x.textAlign='left'; x.fillStyle='#fff'; F('bold',30); x.fillText('فاتورة',pad,52);
+  F('',22); x.fillStyle='#c7f0d8'; x.fillText('#'+inv.no,pad,92);
+  // بيانات
+  let y=160;
+  x.textAlign='right'; x.fillStyle='#111827'; F('bold',26);
+  x.fillText(inv.cname||'عميل نقدي',W-pad,y);
+  F('',22); x.fillStyle='#475569';
+  x.fillText('التاريخ: '+dmy(inv.date),W-pad,y+40);
+  if(inv.cphone){x.textAlign='left'; x.fillText('ت: '+inv.cphone,pad,y+40)}
+  // جدول
+  y=topH;
+  const cols=[{k:'name',w:348,a:'right'},{k:'qty',w:96,a:'center'},{k:'unit',w:104,a:'center'},{k:'price',w:150,a:'center'},{k:'total',w:170,a:'center'}];
+  const xs=[]; let rx=W-pad;
+  cols.forEach(col=>{xs.push({left:rx-col.w,right:rx,center:rx-col.w/2,col});rx-=col.w});
+  x.fillStyle='#eef7f1'; x.fillRect(pad, y, W-2*pad, headH);
+  x.fillStyle='#14532d'; F('bold',23);
+  const heads={name:'الصنف',qty:'الكمية',unit:'الوحدة',price:'السعر',total:'الإجمالي'};
+  xs.forEach(({col,left,right,center})=>{x.textAlign=col.a==='right'?'right':(col.a==='left'?'left':'center');
+    x.fillText(heads[col.k], col.a==='right'?right-12:center, y+headH/2)});
+  y+=headH;
+  items.forEach((it,i)=>{
+    if(i%2){x.fillStyle='#f8fafc'; x.fillRect(pad,y,W-2*pad,rowH)}
+    x.fillStyle='#0f172a'; F('',22);
+    const vals={name:it.name,qty:qty(it.qty),unit:it.unit||'—',price:fm(it.price),total:fm(num(it.qty)*num(it.price))};
+    xs.forEach(({col,right,center})=>{x.textAlign=col.a==='right'?'right':'center';
+      let t=String(vals[col.k]||'');
+      if(col.k==='name'&&x.measureText(t).width>col.w-20){while(t.length>3&&x.measureText(t+'…').width>col.w-20)t=t.slice(0,-1);t+='…'}
+      x.fillText(t, col.a==='right'?right-12:center, y+rowH/2)});
+    x.strokeStyle='#e5e7eb'; x.lineWidth=1; x.beginPath(); x.moveTo(pad,y+rowH); x.lineTo(W-pad,y+rowH); x.stroke();
+    y+=rowH;
+  });
+  // إجماليات
+  y+=18;
+  const lines=[];
+  if(inv.t.disc||inv.t.tax)lines.push(['المجموع',money(inv.t.sub),false]);
+  if(inv.t.disc)lines.push(['الخصم'+(inv.dt==='percent'?' ('+qty(inv.disc)+'%)':''),'- '+money(inv.t.disc),false]);
+  if(inv.t.tax)lines.push(['ضريبة '+qty(inv.taxRate)+'%',money(inv.t.tax),false]);
+  lines.push(['الإجمالي',money(inv.t.total),true]);
+  const paid=paidOf(inv), due=dueOf(inv);
+  lines.push(['المدفوع',money(paid),false]);
+  lines.push([due>0?'المتبقي':'الحالة',due>0?money(due):'مدفوعة بالكامل',false]);
+  lines.forEach(([lab,val,strong])=>{
+    if(strong){x.fillStyle='#f0fdf4'; x.fillRect(pad,y-24,W-2*pad,48); x.fillStyle='#14532d'; F('bold',27)}
+    else{x.fillStyle='#334155'; F('',24)}
+    x.textAlign='right'; x.fillText(lab,W-pad-12,y);
+    x.textAlign='left'; F(strong?'bold':'',strong?27:24); x.fillText(val,pad+12,y);
+    y+=52;
+  });
+  // ملاحظات
+  if(inv.notes){
+    y+=6; x.fillStyle='#f8fafc'; x.fillRect(pad,y-6,W-2*pad,64);
+    x.fillStyle='#14532d'; F('bold',22); x.textAlign='right'; x.fillText('ملاحظات:',W-pad-12,y+26);
+    x.fillStyle='#1f2937'; F('',22); x.fillText(inv.notes,W-pad-130,y+26);
+    y+=58;
+  }
+  // تذييل
+  y+=14; x.strokeStyle='#cbd5e1'; x.lineWidth=2; x.beginPath(); x.moveTo(pad,y); x.lineTo(W-pad,y); x.stroke();
+  x.textAlign='center'; x.fillStyle='#64748b'; F('',21);
+  x.fillText(S.set.note||'شكراً لتعاملكم معنا',W/2,y+38);
+  if(S.set.phone)x.fillText(S.set.shop+' — '+S.set.phone,W/2,y+74);
+  return c;
+}
+function invoiceBlob(inv){
+  return new Promise(res=>invoiceCanvas(inv).toBlob(b=>res(b),'image/png'));
+}
+function invoiceMsg(inv){
+  const due=dueOf(inv);
+  return 'فاتورة رقم '+inv.no+' من '+(S.set.shop||'')+'\nالتاريخ: '+dmy(inv.date)+
+    '\nالإجمالي: '+money(inv.t.total)+(due>0?'\nالمتبقي: '+money(due):'\nمدفوعة بالكامل')+
+    (S.set.phone?'\nللتواصل: '+S.set.phone:'');
+}
+function waPhone(p){
+  const d=String(p||'').replace(/\D/g,'');
+  if(!d)return '';
+  if(d.startsWith('0'))return '2'+d;           /* 01xxxxxxxxx ← 201xxxxxxxxx */
+  if(d.startsWith('20'))return d;
+  return d;
+}
+async function shareInvoice(id){
+  const inv=S.invoices.find(x=>x.id==id); if(!inv)return;
+  const blob=await invoiceBlob(inv);
+  const fname='فاتورة-'+inv.no+'.png';
+  let file=null;
+  try{file=new File([blob],fname,{type:'image/png'})}catch(e){}
+  const text=invoiceMsg(inv);
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]})&&navigator.share){
+    try{await navigator.share({files:[file],text});return}
+    catch(e){if(e&&e.name==='AbortError')return}
+  }
+  /* بديل: نزّل الصورة وافتح واتساب بالرسالة */
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=fname;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
+  const ph=waPhone(inv.cphone);
+  setTimeout(()=>{window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(text),'_blank')},400);
+  toast('الصورة اتنزلت — اختار واتساب وابعت الصورة للعميل',4200);
 }
 
 /* ===== بدء التشغيل ===== */
