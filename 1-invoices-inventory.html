@@ -272,7 +272,7 @@ function invHtml(inv){
   ${inv.items.map((x,k)=>`<tr><td>${k+1}</td><td>${esc(x.name)}</td><td class="num">${qty(x.qty)}</td><td class="num">${esc(x.unit||'')}</td><td class="num">${fm(x.price)}</td><td class="num">${fm(num(x.qty)*num(x.price))}</td></tr>`).join('')}
   </tbody></table>
   <div class="tot"><table>
-    <tr><td>المجموع</td><td class="num">${money(inv.t.sub)}</td></tr>
+    ${(inv.t.disc||inv.t.tax)?`<tr><td>المجموع</td><td class="num">${money(inv.t.sub)}</td></tr>`:''}
     ${inv.t.disc?`<tr><td>الخصم${inv.dt==='percent'?' ('+qty(inv.disc)+'%)':''}</td><td class="num">- ${money(inv.t.disc)}</td></tr>`:''}
     ${inv.t.tax?`<tr><td>ضريبة ${qty(inv.taxRate)}%</td><td class="num">${money(inv.t.tax)}</td></tr>`:''}
     <tr class="sum"><td>الإجمالي</td><td class="num">${money(inv.t.total)}</td></tr>
@@ -563,7 +563,7 @@ VIEW.inv=function(){
     </div>
     <label class="f"><span>ملاحظات على الفاتورة (اختياري)</span><input value="${esc(cartMeta.notes)}" onchange="cartMeta.notes=this.value" placeholder="مثال: الباقي عند الاستلام"></label>
     <table class="tbl" style="margin-top:6px">
-      <tr><td>المجموع</td><td>${money(t.sub)}</td></tr>
+      ${(t.disc||t.tax)?`<tr><td>المجموع</td><td>${money(t.sub)}</td></tr>`:''}
       ${t.disc?`<tr><td>الخصم</td><td>- ${money(t.disc)}</td></tr>`:''}
       ${t.tax?`<tr><td>الضريبة ${qty(cartDisc.tax)}%</td><td>${money(t.tax)}</td></tr>`:''}
       <tr><td><b>الإجمالي</b></td><td><b>${money(t.total)}</b></td></tr>
