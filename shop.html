@@ -115,6 +115,7 @@ nav button i{display:flex;align-items:center;justify-content:center;height:20px}
 </style>
 </head><body>
 <script>
+<script>
 /* تحميل بيانات المحل من اللينك: الجزء اللي بعد # مبيتبعتش للسيرفر */
 (function(){
  try{
@@ -138,6 +139,8 @@ nav button i{display:flex;align-items:center;justify-content:center;height:20px}
   localStorage.setItem(mark,'1');
  }catch(e){}
 })();
+</script>
+
 </script>
 
 <header>
@@ -300,7 +303,7 @@ function invHtml(inv){
   </tbody></table>
   <div class="tot"><table>
     ${(inv.t.disc||inv.t.tax)?`<tr><td>المجموع</td><td class="num">${money(inv.t.sub)}</td></tr>`:''}
-    ${inv.t.disc?`<tr><td>الخصم${inv.dt==='percent'?' ('+qty(inv.disc)+'%)':''}</td><td class="num">- ${money(inv.t.disc)}</td></tr>`:''}
+    ${inv.t.disc?`<tr><td>الخصم${inv.dt==='percent'?' ('+qty(inv.disc)+'%)':''}</td><td class="num">${money(inv.t.disc)}</td></tr>`:''}
     ${inv.t.tax?`<tr><td>ضريبة ${qty(inv.taxRate)}%</td><td class="num">${money(inv.t.tax)}</td></tr>`:''}
     <tr class="sum"><td>الإجمالي</td><td class="num">${money(inv.t.total)}</td></tr>
     <tr><td>المدفوع</td><td class="num">${money(paid)}</td></tr>
@@ -591,7 +594,7 @@ VIEW.inv=function(){
     <label class="f"><span>ملاحظات على الفاتورة (اختياري)</span><input value="${esc(cartMeta.notes)}" onchange="cartMeta.notes=this.value" placeholder="مثال: الباقي عند الاستلام"></label>
     <table class="tbl" style="margin-top:6px">
       ${(t.disc||t.tax)?`<tr><td>المجموع</td><td>${money(t.sub)}</td></tr>`:''}
-      ${t.disc?`<tr><td>الخصم</td><td>- ${money(t.disc)}</td></tr>`:''}
+      ${t.disc?`<tr><td>الخصم</td><td>${money(t.disc)}</td></tr>`:''}
       ${t.tax?`<tr><td>الضريبة ${qty(cartDisc.tax)}%</td><td>${money(t.tax)}</td></tr>`:''}
       <tr><td><b>الإجمالي</b></td><td><b>${money(t.total)}</b></td></tr>
       <tr><td>المتبقي</td><td>${due>0?money(due):'مدفوعة'}</td></tr>
@@ -1060,7 +1063,7 @@ function invoiceCanvas(inv){
   y+=18;
   const lines=[];
   if(inv.t.disc||inv.t.tax)lines.push(['المجموع',money(inv.t.sub),false]);
-  if(inv.t.disc)lines.push(['الخصم'+(inv.dt==='percent'?' ('+qty(inv.disc)+'%)':''),'- '+money(inv.t.disc),false]);
+  if(inv.t.disc)lines.push(['الخصم'+(inv.dt==='percent'?' ('+qty(inv.disc)+'%)':''),money(inv.t.disc),false]);
   if(inv.t.tax)lines.push(['ضريبة '+qty(inv.taxRate)+'%',money(inv.t.tax),false]);
   lines.push(['الإجمالي',money(inv.t.total),true]);
   const paid=paidOf(inv), due=dueOf(inv);
