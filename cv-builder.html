@@ -196,4 +196,8 @@ function restore(el){const f=el.files&&el.files[0];if(!f)return;f.text().then(t=
   let o;try{o=normalize(JSON.parse(t))}catch(e){return alert('الملف مش سيرة صالحة')}
   if(!confirm('استبدال السيرة الحالية بالملف ده؟'))return;S=o;save();render();alert('تم الاستيراد')})}
 render();
-</script></body></html>
+</script>
+<script>
+if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
+</script>
+</body></html>

@@ -149,4 +149,8 @@ function printMonth(){const list=filterItems(S,{month:M});const cats=byCat(S,M);
  ${list.map(i=>`<tr><td>${fmtDate(i.date)}</td><td>${esc(catName(S.cats,i.cat))}</td><td class="nw">${money(i.amount)}</td><td>${i.pay==='card'?'بطاقة':'كاش'}</td><td>${esc(i.note)}</td></tr>`).join('')}</table>`;
  setTimeout(()=>window.print(),100)}
 render();
-</script></body></html>
+</script>
+<script>
+if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
+</script>
+</body></html>

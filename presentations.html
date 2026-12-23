@@ -229,4 +229,8 @@ function printDeck(){
   setTimeout(()=>window.print(),150);
 }
 render();
-</script></body></html>
+</script>
+<script>
+if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
+</script>
+</body></html>
