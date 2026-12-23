@@ -481,6 +481,85 @@ function impApply(){
   toast(`تم: جديد ${added}، متحدَّث ${updated}${skipped?'، متخطّى '+skipped:''}`,4000);
 }
 
+/* ===== معالج استيراد العملاء ===== */
+let CIMP=null;
+const CUST_FIELDS=[['name','اسم العميل *'],['phone','التليفون']];
+function guessCustMap(headers){
+  const m={name:-1,phone:-1};
+  headers.forEach((h,i)=>{
+    const t=String(h||'').toLowerCase();
+    if(m.name<0&&/اسم|عميل|زبون|customer|name|client/.test(t)){m.name=i;return}
+    if(m.phone<0&&/تليفون|موبايل|هاتف|جوال|رقم|phone|mobile|tel|whats/.test(t))m.phone=i;
+  });
+  if(m.name<0)m.name=0;
+  if(m.phone<0){const f=headers.map((_,i)=>i).find(i=>i!==m.name);if(f!=null)m.phone=f}
+  return m;
+}
+function openImportCust(){
+  CIMP=null;
+  modal('استيراد العملاء من إكسل',`
+   <div class="mut tiny" style="margin-bottom:10px">من إكسل: حدد الخلايا وانسخ (Ctrl+C) والصقهم هنا، أو اختار الملف. أهم عمودين: الاسم والتليفون.</div>
+   <label class="f"><span>الصق من إكسل أو CSV</span><textarea id="cimpText" rows="5" placeholder="اسم العميل	التليفون&#10;ورشة الأمل	01122334455"></textarea></label>
+   <label class="f"><span>أو اختار ملف (xlsx / csv)</span><span class="btn btn3 filebtn" style="width:100%">${ic('upload',17)} اختار ملف من الجهاز<input type="file" id="cimpFile" accept=".xlsx,.xlsm,.csv,.txt,.tsv"></span></label>
+   <div class="btns"><button class="btn block" onclick="custRead()">اقرأ البيانات</button></div>
+   <div id="cimpBody"></div>`);
+}
+async function custRead(){
+  const ta=$('#cimpText'), fi=$('#cimpFile');
+  try{
+    let rows=[];
+    if(fi&&fi.files&&fi.files[0])rows=await readTableFile(fi.files[0]);
+    else if(ta&&ta.value.trim())rows=parseDelimited(ta.value);
+    if(!rows.length)return toast('مفيش بيانات في الملف');
+    rows=rows.filter(r=>r.some(c=>String(c).trim()!==''));
+    if(rows.length>2000)rows=rows.slice(0,2000);
+    const looksHeader=rows[0].some(c=>/اسم|عميل|زبون|تليفون|موبايل|هاتف|phone|name|customer/i.test(String(c)));
+    CIMP={rows,header:looksHeader,map:guessCustMap(rows[0]),mode:'append'};
+    custRender();
+  }catch(e){toast(e.message||'مش قادر أقرأ الملف',4000)}
+}
+function custRender(){
+  const cols=Math.max(...CIMP.rows.map(r=>r.length));
+  const heads=CIMP.header?CIMP.rows[0]:Array.from({length:cols},(_,i)=>'عمود '+(i+1));
+  const body=CIMP.header?CIMP.rows.slice(1):CIMP.rows;
+  const opts=sel=>Array.from({length:cols},(_,i)=>`<option value="${i}" ${sel===i?'selected':''}>${esc(heads[i]||('عمود '+(i+1)))}</option>`).join('');
+  $('#cimpBody').innerHTML=`
+   <div class="card" style="box-shadow:none;border:1px solid #e2e8f0">
+     <label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto" ${CIMP.header?'checked':''} onchange="CIMP.header=this.checked;CIMP.map=guessCustMap(CIMP.header?CIMP.rows[0]:CIMP.rows[0].map((_,i)=>'عمود '+(i+1)));custRender()"> <span style="margin:0">أول صف عناوين أعمدة</span></label>
+     ${CUST_FIELDS.map(([k,lbl])=>`<div class="maprow"><span>${lbl}</span><select onchange="CIMP.map['${k}']=this.value===''?-1:+this.value">${k==='name'?'':`<option value="" ${CIMP.map[k]<0?'selected':''}>— مش موجود —</option>`}${opts(CIMP.map[k])}</select></div>`).join('')}
+   </div>
+   <div class="mut tiny">معاينة ${Math.min(5,body.length)} من ${body.length} عميل</div>
+   <div class="imp-prev"><table class="tbl"><tr>${CUST_FIELDS.map(([k,l])=>`<th>${l}</th>`).join('')}</tr>
+    ${body.slice(0,5).map(r=>`<tr>${CUST_FIELDS.map(([k])=>`<td>${esc(CIMP.map[k]>=0?(r[CIMP.map[k]]??''):'')}</td>`).join('')}</tr>`).join('')}</table></div>
+   <label class="f"><span>طريقة الإضافة</span><select onchange="CIMP.mode=this.value">
+     <option value="append">أضف كل العملاء كجدد (من غير تكرار)</option>
+     <option value="update">حدّث الموجود بنفس التليفون أو الاسم وأضف الجديد</option>
+     <option value="replace">امسح العملاء الحاليين واستبدلهم</option>
+   </select></label>
+   <div class="btns"><button class="btn block" onclick="custApply()">استورد ${body.length} عميل</button></div>`;
+}
+const phoneKey=p=>String(p||'').replace(/\D/g,'').replace(/^20/,'0');
+function custApply(){
+  const body=CIMP.header?CIMP.rows.slice(1):CIMP.rows;
+  const gi=CIMP.map.name, gp=CIMP.map.phone;
+  if(gi<0)return toast('اختار عمود اسم العميل');
+  if(CIMP.mode==='replace'&&!confirm('هيتمسح كل العملاء الحاليين ويستبدلهم اللي في الملف. متأكد؟'))return;
+  if(CIMP.mode==='replace')S.customers=[];
+  let added=0,updated=0,skipped=0;
+  body.forEach(r=>{
+    const name=String(r[gi]??'').trim();
+    const phone=gp>=0?String(r[gp]??'').trim():'';
+    if(!name&&!phone){skipped++;return}
+    const nm=name||phone;
+    const ex=S.customers.find(c=>(phone&&phoneKey(c.phone)&&phoneKey(c.phone)===phoneKey(phone))||String(c.name).trim()===nm);
+    if(ex&&CIMP.mode==='update'){ex.name=nm;if(phone)ex.phone=phone;updated++}
+    else if(ex){skipped++}
+    else{S.customers.push({id:nid(),name:nm,phone});added++}
+  });
+  save();closeModal();CIMP=null;tab='cust';render();
+  toast(`تم: جديد ${added}، متحدَّث ${updated}${skipped?'، موجود قبل كده '+skipped:''}`,4200);
+}
+
 /* ===== الواجهات ===== */
 let tab='dash', q={invs:'',invsFilter:'all',prod:'',prodFilter:'',cust:'',repFrom:'',repTo:''};
 const TABS={dash:['الرئيسية','home'],inv:['فاتورة','receipt'],invs:['الفواتير','list'],prod:['الأصناف','box'],cust:['العملاء','users'],exp:['مصروفات','money'],rep:['تقارير','chart'],set:['إعدادات','gear']};
@@ -667,7 +746,7 @@ VIEW.cust=function(){
   let list=S.customers.slice();
   if(term)list=list.filter(c=>String(c.name).includes(term)||String(c.phone||'').includes(term));
   return `<div class="card">
-    <div class="btns"><button class="btn sm" onclick="addCustModal()">+ عميل جديد</button></div>
+    <div class="btns"><button class="btn sm" onclick="addCustModal()">+ عميل جديد</button><button class="btn sm btn3" onclick="openImportCust()">${ic('upload',15)} استيراد</button></div>
     <input style="margin-top:10px" placeholder="ابحث باسم العميل أو التليفون" value="${esc(term)}" oninput="q.cust=this.value;render()">
     ${list.length?list.map(c=>{const invs=S.invoices.filter(i=>i.cid==c.id&&!i.canceled),due=r2(invs.reduce((s,i)=>s+dueOf(i),0));
       return `<div class="item"><div class="nm"><b>${esc(c.name)}</b><small>${esc(c.phone||'')} • ${invs.length} فاتورة</small></div>
