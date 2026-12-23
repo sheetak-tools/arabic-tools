@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>أدوات عربية مجانية</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#14532d">
 <meta name="description" content="أدوات عربية مجانية تشتغل من غير إنترنت: فواتير ومخزون، عملاء ومتابعات، مولّد QR، وأدوات PDF.">
 <style>
 *{box-sizing:border-box;font-family:"Segoe UI",Tahoma,Arial,sans-serif}
@@ -31,8 +35,8 @@ footer{max-width:900px;margin:0 auto;padding:0 16px 26px;color:#7b8aa3;font-size
 <main>
   <div class="grid">
     <div class="card">
-      <h2>فواتير ومخزون</h2>
-      <p>منتجات وعملاء وفواتير بخصم وضريبة ومدفوع، إلغاء بيرجّع المخزون، تنبيه حد أدنى، مصروفات، تقرير فترة، نسخة احتياطية وتصدير CSV.</p>
+      <h2>فواتير ومخزون <span style="background:#dcfce7;color:#166534;font-size:11px;padding:2px 8px;border-radius:99px;vertical-align:middle">محدّثة</span></h2>
+      <p>استورد أصنافك من إكسل في دقيقة، فاتورة A4 بلوجو المحل وبطاقته الضريبية، تحصيل ودفعات وكشف حساب للعميل، نسخة احتياطية باسترجاع آمن، وتثبيت كتطبيق يشتغل من غير إنترنت.</p>
       <a href="1-invoices-inventory.html">افتح الأداة</a>
     </div>
     <div class="card">
@@ -82,9 +86,13 @@ footer{max-width:900px;margin:0 auto;padding:0 16px 26px;color:#7b8aa3;font-size
     </div>
   </div>
   <div class="note">
-    كل أداة ملف واحد بيتفتح في Chrome على الموبايل أو الكمبيوتر، وبتحفظ شغلك في المتصفح نفسه. خد نسخة احتياطية من إعدادات كل أداة من وقت للتاني، لأن مسح بيانات المتصفح بيمسح الشغل.
+    <b>جديد:</b> كل أداة بقت تفتح من غير إنترنت بعد أول فتح، وتقدر تثبّتها على شاشة الموبايل زي أي تطبيق (من قائمة المتصفح ← «تثبيت التطبيق»).
+    <br>كل أداة ملف واحد بيتفتح في Chrome على الموبايل أو الكمبيوتر، وبتحفظ شغلك في المتصفح نفسه. خد نسخة احتياطية من إعدادات كل أداة من وقت للتاني، لأن مسح بيانات المتصفح بيمسح الشغل.
   </div>
 </main>
 <footer>مفيش اشتراك، مفيش إعلانات، ومفيش تتبّع.</footer>
+<script>
+if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
+</script>
 </body>
 </html>
