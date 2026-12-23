@@ -1016,6 +1016,7 @@ function invoiceCanvas(inv){
   const c=document.createElement('canvas'); c.width=W; c.height=H;
   const x=c.getContext('2d');
   x.textBaseline='middle';
+  try{x.direction='rtl'}catch(e){}
   const F=(w,sz)=>x.font=w+' '+sz+'px Tahoma,Arial,sans-serif';
   x.fillStyle='#fff'; x.fillRect(0,0,W,H);
   // هيدر
@@ -1075,8 +1076,10 @@ function invoiceCanvas(inv){
   // ملاحظات
   if(inv.notes){
     y+=6; x.fillStyle='#f8fafc'; x.fillRect(pad,y-6,W-2*pad,64);
-    x.fillStyle='#14532d'; F('bold',22); x.textAlign='right'; x.fillText('ملاحظات:',W-pad-12,y+26);
-    x.fillStyle='#1f2937'; F('',22); x.fillText(inv.notes,W-pad-130,y+26);
+    x.textAlign='right'; F('bold',22); x.fillStyle='#14532d';
+    const lab='ملاحظات: '; x.fillText(lab,W-pad-12,y+26);
+    const lw=x.measureText(lab).width;
+    x.fillStyle='#1f2937'; F('',22); x.fillText(inv.notes,W-pad-16-lw,y+26);
     y+=58;
   }
   // تذييل
